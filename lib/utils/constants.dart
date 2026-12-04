@@ -150,6 +150,18 @@ class AppConstants {
   /// 是否为需要 JSON 解析的平台视频页
   static bool isPlatformPage(String url) =>
       !mediaUrlPattern.hasMatch(url) && platformPagePattern.hasMatch(url);
+
+  /// 是否为可直接播放的媒体直链（m3u8 / mp4 等）
+  static bool isDirectMedia(String url) =>
+      url.startsWith('http') && mediaUrlPattern.hasMatch(url);
+
+  /// 是否为需要交给网页播放接口的普通网页地址
+  ///
+  /// 既不是媒体直链，也不是 QQ / 爱奇艺等平台播放页。
+  static bool isWebPage(String url) =>
+      url.startsWith('http') &&
+      !isDirectMedia(url) &&
+      !platformPagePattern.hasMatch(url);
 }
 
 /// 视频源

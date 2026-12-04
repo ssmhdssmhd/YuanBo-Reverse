@@ -229,6 +229,11 @@ class _PlayerPageState extends State<PlayerPage> {
     _clearSkipUndo();
 
     var target = ep.url;
+    // 普通网页地址（非直链、非平台页）：直接交给网页播放接口
+    if (AppConstants.isWebPage(target)) {
+      await _openWebPlay(target, auto: true, replace: true);
+      return;
+    }
     // QQ / 爱奇艺 / 优酷 / 芒果TV / 哔哩哔哩 等平台播放页先走 JSON 解析
     if (ParseService.needsParse(target)) {
       if (mounted) {
@@ -818,7 +823,14 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   /// 网页播放：App 内置 WebView 打开「接口地址 + 播放页地址」，不跳浏览器
-  Future<void> _openWebPlay(String videoUrl, {bool auto = false}) async {
+  ///
+  /// [replace] 为 true 时用网页播放页替换当前播放页，
+  /// 避免返回时停留在无法播放的空播放器上。
+  Future<void> _openWebPlay(
+    String videoUrl, {
+    bool auto = false,
+    bool replace = false,
+  }) async {
     await WebPlayService.load();
     if (WebPlayService.count == 0) {
       if (!auto) _toast('请先在「播放器源 → 网页播放接口」添加接口');
@@ -826,10 +838,15 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     if (!mounted) return;
     _setKeepScreenOn(false);
-    await Get.to(() => WebPlayerPage(
-          pageUrl: videoUrl,
-          title: '${widget.vodName} ${_episode?.name ?? ''}'.trim(),
-        ));
+    final page = WebPlayerPage(
+      pageUrl: videoUrl,
+      title: '${widget.vodName} ${_episode?.name ?? ''}'.trim(),
+    );
+    if (replace) {
+      Get.off(() => page);
+    } else {
+      await Get.to(() => page);
+    }
   }
 
   /// 切换资源站：按片名在其他源重新搜索并续播当前集
