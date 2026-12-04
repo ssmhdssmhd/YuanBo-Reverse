@@ -62,7 +62,8 @@ class ParseKeyService {
   ///
   /// 仅当接口是 `.php` 且域名属于 kanju-api（默认域名 / 当前云端域名）时，
   /// 才替换地址里的 `key` 参数；没有 `key` 参数或其它接口一律不动。
-  static Future<String> apply(String apiUrl) async {
+  /// [force] 为 true 时强制刷新云端 Key（用于 403 失效重试）。
+  static Future<String> apply(String apiUrl, {bool force = false}) async {
     final uri = Uri.tryParse(apiUrl);
     if (uri == null || uri.host.isEmpty) return apiUrl;
 
@@ -74,7 +75,7 @@ class ParseKeyService {
         (host == _defaultHost || host == domain.host.toLowerCase());
     if (!isKanjuPhp) return apiUrl;
 
-    final key = await currentKey();
+    final key = force ? await refresh() : await currentKey();
     var url = apiUrl;
 
     // 域名可配置：把默认站点的接口切到用户设置的云端域名

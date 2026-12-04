@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -13,6 +14,7 @@ class ParseService {
 
   static final List<ParseApi> _apis = [];
   static final Map<String, String> _cache = {};
+  static final Map<String, Future<String?>> _inflight = {};
   static bool _loaded = false;
   static int _timeout = 10;
 
@@ -242,10 +244,11 @@ class ParseService {
   /// 平台视频页是否需要解析
   static bool needsParse(String url) => AppConstants.isPlatformPage(url);
 
-  /// 依次尝试已配置的解析接口，返回可直接播放的直链
+  /// 解析平台视频页，返回可直接播放的直链
   ///
-  /// 优先使用用户指定的解析线路；[noCache] 为 true 时忽略已有结果，
-  /// 用于播放中切换解析线路后重新解析。
+  /// 自动模式下并发请求全部解析接口，取最快返回的有效地址；
+  /// 用户指定线路时只走指定线路。同一地址的并发请求会复用同一个 Future，
+  /// 避免详情页预解析与播放页重复请求。
   static Future<String?> resolve(
     String pageUrl, {
     void Function(String message)? onLog,
@@ -255,23 +258,71 @@ class ParseService {
     if (!noCache) {
       final cached = _cache[pageUrl];
       if (cached != null) return cached;
+      final running = _inflight[pageUrl];
+      if (running != null) return running;
     }
+    final future = _doResolve(pageUrl, onLog: onLog);
+    _inflight[pageUrl] = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_inflight[pageUrl], future)) _inflight.remove(pageUrl);
+    }
+  }
+
+  static Future<String?> _doResolve(
+    String pageUrl, {
+    void Function(String message)? onLog,
+  }) async {
     if (_apis.isEmpty) return null;
 
-    final order = _apis.toList();
+    var order = _apis.toList();
     if (_selected.isNotEmpty) {
-      final index = order.indexWhere((e) => e.url == _selected);
-      if (index > 0) {
-        final api = order.removeAt(index);
-        order.insert(0, api);
-      }
+      // 用户手动指定线路时尊重选择，只请求该线路
+      final picked = order.where((e) => e.url == _selected).toList();
+      if (picked.isNotEmpty) order = picked;
     }
 
-    for (final api in order) {
+    if (order.length == 1) {
+      final api = order.first;
       onLog?.call('正在使用「${api.name}」解析…');
+      final url = await _resolveOne(api, pageUrl);
+      if (url != null) {
+        _cache[pageUrl] = url;
+        onLog?.call('解析成功（${api.name}）');
+      } else {
+        onLog?.call('「${api.name}」解析失败');
+      }
+      return url;
+    }
+
+    onLog?.call('并发请求 ${order.length} 个解析接口…');
+    final completer = Completer<String?>();
+    var remaining = order.length;
+    for (final api in order) {
+      _resolveOne(api, pageUrl).then((url) {
+        if (url != null && !completer.isCompleted) {
+          _cache[pageUrl] = url;
+          onLog?.call('解析成功（${api.name}）');
+          completer.complete(url);
+        }
+      }).catchError((Object _) => null).whenComplete(() {
+        remaining--;
+        if (remaining == 0 && !completer.isCompleted) {
+          onLog?.call('所有解析接口均失败');
+          completer.complete(null);
+        }
+      });
+    }
+    return completer.future;
+  }
+
+  /// 请求单个解析接口；Key 失效（403 / 未授权）时自动刷新并重试一次
+  static Future<String?> _resolveOne(ParseApi api, String pageUrl) async {
+    for (var attempt = 0; attempt < 2; attempt++) {
       try {
-        // 沫兮 PHP 接口的 key 每 6 小时变化，请求前自动从云端配置替换
-        final apiUrl = await ParseKeyService.apply(api.url);
+        final apiUrl =
+            await ParseKeyService.apply(api.url, force: attempt > 0);
         final res = await _dio().get<String>(
           _buildRequestUrl(apiUrl, pageUrl),
           options: Options(
@@ -286,18 +337,24 @@ class ParseService {
             },
           ),
         );
-        final url = _extractUrl(res.data);
-        if (url != null) {
-          _cache[pageUrl] = url;
-          onLog?.call('解析成功（${api.name}）');
-          return url;
+        if (attempt == 0 && _isAuthError(res.data)) {
+          await ParseKeyService.refresh();
+          continue;
         }
-        onLog?.call('「${api.name}」未返回有效地址，尝试下一个…');
+        return _extractUrl(res.data);
       } catch (_) {
-        onLog?.call('「${api.name}」请求失败，尝试下一个…');
+        return null;
       }
     }
     return null;
+  }
+
+  static bool _isAuthError(dynamic data) {
+    final text = data is String ? data : data.toString();
+    if (text.isEmpty) return false;
+    return text.contains('未授权') ||
+        text.contains('密钥') ||
+        RegExp(r'"code"\s*:\s*403').hasMatch(text);
   }
 
   static Dio _dio() => Dio(BaseOptions(
@@ -317,20 +374,24 @@ class ParseService {
   static String? _extractUrl(dynamic data, [int depth = 0]) {
     if (depth > 4 || data == null) return null;
     if (data is String) {
-      final s = data.trim();
+      var s = data.trim();
       if (s.isEmpty) return null;
-      final unescaped = s.replaceAll(r'\/', '/');
-      if (_looksLikeMedia(unescaped)) return unescaped;
+      s = s.replaceAll(r'\/', '/');
+      if (s.startsWith('//')) s = 'https:$s';
+      if (_looksLikeMedia(s)) return s;
+      // 兼容返回的是另一个播放页 / 解析页，但参数里已经带了 m3u8 地址
+      final nested = _nestedMediaUrl(s);
+      if (nested != null) return nested;
       dynamic decoded;
       try {
-        decoded = jsonDecode(unescaped);
+        decoded = jsonDecode(s);
       } catch (_) {}
       if (decoded != null) {
         final byJson = _extractUrl(decoded, depth + 1);
         if (byJson != null) return byJson;
       }
       final match =
-          RegExp(r'''https?://[^\s"'<>]+''').firstMatch(unescaped);
+          RegExp(r'''https?://[^\s"'<>]+''').firstMatch(s);
       final candidate = match?.group(0);
       if (candidate != null && _looksLikeMedia(candidate)) return candidate;
       return null;
@@ -369,6 +430,29 @@ class ParseService {
 
   static bool _looksLikeMedia(String url) =>
       url.startsWith('http') && AppConstants.mediaUrlPattern.hasMatch(url);
+
+  /// 从链接的查询参数里找嵌套的媒体地址
+  ///
+  /// 有些接口返回形如 `https://x/parse?content=https%3A%2F%2F...m3u8`，
+  /// 外层不是直链，但参数里已经包含可播放地址。
+  static String? _nestedMediaUrl(String url, [int depth = 0]) {
+    if (depth > 2) return null;
+    final uri = Uri.tryParse(url);
+    if (uri == null) return null;
+    for (final value in uri.queryParameters.values) {
+      var v = value.trim();
+      if (v.isEmpty) continue;
+      if (v.startsWith('//')) v = 'https:$v';
+      if (v.startsWith('http') && AppConstants.mediaUrlPattern.hasMatch(v)) {
+        return v;
+      }
+      if (v != url && (v.contains('http://') || v.contains('https://'))) {
+        final inner = _nestedMediaUrl(v, depth + 1);
+        if (inner != null) return inner;
+      }
+    }
+    return null;
+  }
 
   static Future<void> _save() async {
     try {

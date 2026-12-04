@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -5,6 +7,7 @@ import 'package:yuanbo/models/vod.dart';
 import 'package:yuanbo/pages/home_page.dart';
 import 'package:yuanbo/pages/player_page.dart';
 import 'package:yuanbo/services/api_service.dart';
+import 'package:yuanbo/services/parse_service.dart';
 import 'package:yuanbo/theme/glass_theme.dart';
 import 'package:yuanbo/utils/constants.dart';
 import 'package:yuanbo/utils/text_utils.dart';
@@ -275,16 +278,22 @@ class _DetailPageState extends State<DetailPage> {
                         borderRadius: BorderRadius.circular(8),
                         side: const BorderSide(color: GlassTheme.glassBorder),
                       ),
-                      onPressed: () => Get.to(() => PlayerPage(
-                            episode: ep,
-                            episodes: line.episodes,
-                            lineName: line.name,
-                            vodName: vod.vodName,
-                            vodId: vod.vodId,
-                            vodPic: vod.vodPic,
-                            source: widget.source,
-                            episodeIndex: i,
-                          )),
+                      onPressed: () {
+                        // 平台播放页提前解析，播放页打开时直接命中结果
+                        if (ParseService.needsParse(ep.url)) {
+                          unawaited(ParseService.resolve(ep.url));
+                        }
+                        Get.to(() => PlayerPage(
+                              episode: ep,
+                              episodes: line.episodes,
+                              lineName: line.name,
+                              vodName: vod.vodName,
+                              vodId: vod.vodId,
+                              vodPic: vod.vodPic,
+                              source: widget.source,
+                              episodeIndex: i,
+                            ));
+                      },
                     );
                   },
                 ),
