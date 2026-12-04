@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io' show HttpHeaders, Platform;
+import 'dart:io' show Platform;
 import 'dart:ui' as ui;
 
 import 'package:android_intent_plus/android_intent.dart';
@@ -22,7 +22,6 @@ import 'package:yuanbo/pages/web_player_page.dart';
 import 'package:yuanbo/services/api_service.dart';
 import 'package:yuanbo/services/history_service.dart';
 import 'package:yuanbo/services/parse_service.dart';
-import 'package:yuanbo/services/proxy_service.dart';
 import 'package:yuanbo/services/mpv_player_adapter.dart';
 import 'package:yuanbo/services/settings_service.dart';
 import 'package:yuanbo/services/source_service.dart';
@@ -41,9 +40,6 @@ class PlayerPage extends StatefulWidget {
   final List<PlayEpisode> episodes;
   final String lineName;
 
-  /// 播放器编码（MacCMS vod_play_from），用于 iqym3u8 等专用播放器匹配
-  final String lineCode;
-
   /// 观看历史 / 续播所需信息
   final int vodId;
   final String vodPic;
@@ -59,7 +55,6 @@ class PlayerPage extends StatefulWidget {
     this.episodeIndex = 0,
     this.episodes = const [],
     this.lineName = '',
-    this.lineCode = '',
     this.vodId = 0,
     this.vodPic = '',
     this.source,
@@ -186,8 +181,6 @@ class _PlayerPageState extends State<PlayerPage> {
     _introSeconds = await SettingsService.getIntroSeconds();
     _skipOutro = await SettingsService.getSkipOutro();
     _outroSeconds = await SettingsService.getOutroSeconds();
-    // 触发设置加载，确保 iqym3u8 专用播放器配置已就绪
-    await SettingsService.getIqyParseUrl();
     final pip = await SettingsService.getPipEnabled();
     await SystemLevelService.setPipEnabled(pip);
     await SystemLevelService.setPlaying(true);
@@ -236,34 +229,8 @@ class _PlayerPageState extends State<PlayerPage> {
     _clearSkipUndo();
 
     var target = ep.url;
-    // 播放统一带浏览器 UA，避免部分 CDN 拒绝 libmpv / 非浏览器请求
-    final headers = <String, String>{
-      HttpHeaders.userAgentHeader: AppConstants.mobileUserAgent,
-    };
-    // iqym3u8 专用播放器：以播放器编码为主，命中后先用独立解析接口
-    if (SettingsService.isIqyLineCode(widget.lineCode)) {
-      // 爱奇艺 CDN 的 m3u8 通常需要来源页 Referer 才能播放
-      headers[HttpHeaders.refererHeader] = 'https://www.iqiyi.com/';
-      if (mounted) {
-        setState(() {
-          _parsing = true;
-          _parseLog = '检测到 ${widget.lineCode} 线路，正在使用专用解析…';
-        });
-      }
-      final resolved = await ParseService.resolveWithApi(
-        SettingsService.iqyParseUrl,
-        target,
-        noCache: refreshParse,
-        onLog: (msg) {
-          if (mounted) setState(() => _parseLog = msg);
-        },
-      );
-      if (!mounted) return;
-      if (resolved != null) target = resolved;
-      if (_parsing) setState(() => _parsing = false);
-    }
     // QQ / 爱奇艺 / 优酷 / 芒果TV / 哔哩哔哩 等平台播放页先走 JSON 解析
-    if (target == ep.url && ParseService.needsParse(target)) {
+    if (ParseService.needsParse(target)) {
       if (mounted) {
         setState(() {
           _parsing = true;
@@ -308,19 +275,12 @@ class _PlayerPageState extends State<PlayerPage> {
       dynamic ctrl;
       if (_style == SettingsService.playerV4) {
         // 播放器 4：libmpv 内核（共享 Player，换集近乎秒开）
-        final mpv = MpvPlayerAdapter(
-          target,
-          httpHeaders: headers,
-          proxy: ProxyService.instance.mediaProxy,
-        );
+        final mpv = MpvPlayerAdapter(target);
         mpv.startAt(resumeMs);
         await mpv.initialize();
         ctrl = mpv;
       } else {
-        final vc = VideoPlayerController.networkUrl(
-          Uri.parse(target),
-          httpHeaders: headers,
-        );
+        final vc = VideoPlayerController.networkUrl(Uri.parse(target));
         await vc.initialize();
         ctrl = vc;
       }

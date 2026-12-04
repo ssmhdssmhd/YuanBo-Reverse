@@ -279,7 +279,9 @@ class ParseService {
             followRedirects: true,
             validateStatus: (s) => s != null && s >= 200 && s < 400,
             headers: {
-              HttpHeaders.userAgentHeader: AppConstants.mobileUserAgent,
+              HttpHeaders.userAgentHeader:
+                  'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 '
+                  '(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36',
               HttpHeaders.acceptHeader: 'application/json, text/plain, */*',
             },
           ),
@@ -294,47 +296,6 @@ class ParseService {
       } catch (_) {
         onLog?.call('「${api.name}」请求失败，尝试下一个…');
       }
-    }
-    return null;
-  }
-
-  /// 使用指定解析接口解析（iqym3u8 专用播放器使用，不参与通用接口轮询）
-  static Future<String?> resolveWithApi(
-    String apiUrl,
-    String pageUrl, {
-    void Function(String message)? onLog,
-    bool noCache = false,
-  }) async {
-    await _ensureLoaded();
-    final api = apiUrl.trim();
-    if (api.isEmpty) return null;
-    if (!noCache) {
-      final cached = _cache[pageUrl];
-      if (cached != null) return cached;
-    }
-    try {
-      final applied = await ParseKeyService.apply(api);
-      final res = await _dio().get<String>(
-        _buildRequestUrl(applied, pageUrl),
-        options: Options(
-          responseType: ResponseType.plain,
-          followRedirects: true,
-          validateStatus: (s) => s != null && s >= 200 && s < 400,
-          headers: {
-            HttpHeaders.userAgentHeader: AppConstants.mobileUserAgent,
-            HttpHeaders.acceptHeader: 'application/json, text/plain, */*',
-          },
-        ),
-      );
-      final url = _extractUrl(res.data);
-      if (url != null) {
-        _cache[pageUrl] = url;
-        onLog?.call('专用解析成功');
-        return url;
-      }
-      onLog?.call('专用解析未返回有效地址');
-    } catch (_) {
-      onLog?.call('专用解析请求失败');
     }
     return null;
   }

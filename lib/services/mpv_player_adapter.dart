@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:video_player/video_player.dart' show VideoPlayerValue;
-import 'package:yuanbo/utils/constants.dart';
 
 /// 基于 libmpv（media_kit）的播放控制器。
 ///
@@ -17,8 +16,7 @@ import 'package:yuanbo/utils/constants.dart';
 /// - open 前注入缓存 / 硬解 / 快速解码等 mpv 参数；
 /// - 支持 [prewarm]：首页空闲时提前初始化内核。
 class MpvPlayerAdapter extends ChangeNotifier {
-  MpvPlayerAdapter(this.url, {Map<String, String>? httpHeaders, this.proxy})
-      : _httpHeaders = httpHeaders ?? const {} {
+  MpvPlayerAdapter(this.url) {
     _ensureShared();
     player = _sharedPlayer!;
     videoController = _sharedController!;
@@ -31,12 +29,6 @@ class MpvPlayerAdapter extends ChangeNotifier {
   late final int _mySeq;
 
   final String url;
-
-  /// 本次打开附带的 HTTP 头（UA / Referer），用于部分需要防盗链的 m3u8
-  final Map<String, String> _httpHeaders;
-
-  /// 网络代理地址，如 http://127.0.0.1:10809（为空表示直连）
-  final String? proxy;
   late final Player player;
   late final VideoController videoController;
   final List<StreamSubscription<dynamic>> _subs = [];
@@ -86,8 +78,6 @@ class MpvPlayerAdapter extends ChangeNotifier {
       'demuxer-readahead-secs': '6',
       'cache-secs': '10',
       'network-timeout': '8',
-      // 统一浏览器 UA，部分 CDN 会拒绝 libmpv 默认 UA
-      'user-agent': AppConstants.mobileUserAgent,
       // 快速解码 / 快速 seek（牺牲少量画质换速度）
       'vd-lavc-fast': 'yes',
       'hr-seek': 'yes',
@@ -178,27 +168,11 @@ class MpvPlayerAdapter extends ChangeNotifier {
     // 直接起播（play: true），不等 open 完成才渲染 UI；
     // 画面尺寸 / 时长流到达后即视为初始化完成
     _applyStart();
-    _applyProxy();
-    unawaited(player
-        .open(
-          Media(url, httpHeaders: _httpHeaders.isEmpty ? null : _httpHeaders),
-          play: true,
-        )
-        .catchError((Object e) {
+    unawaited(player.open(Media(url), play: true).catchError((Object e) {
       _error = e.toString();
       _initialized = true;
       notifyListeners();
     }));
-  }
-
-  /// 视频代理：按当前代理开关决定是否走本地 Xray
-  void _applyProxy() {
-    try {
-      final platform = player.platform;
-      if (platform is NativePlayer) {
-        platform.setProperty('proxy', proxy ?? '');
-      }
-    } catch (_) {}
   }
 
   void _applyStart() {

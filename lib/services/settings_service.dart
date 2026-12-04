@@ -43,18 +43,6 @@ class SettingsService {
 
   /// 画面铺满（裁边），默认保持原始比例
   static bool _videoFill = false;
-
-  /// iqym3u8 专用播放器：按播放器编码匹配，独立配置解析接口
-  static bool _iqyEnabled = true;
-  static String _iqyCode = 'iqym3u8';
-  static String _iqyParseUrl = 'https://www.iqiyizyjx.com/?url=';
-
-  /// 网络代理
-  static bool _proxyEnabled = false;
-  static bool _proxyApiScope = true;
-  static bool _proxyVideoScope = true;
-  static bool _proxyWebScope = true;
-  static String _proxyNodeLink = '';
   static bool _loaded = false;
 
   /// 已缓存的播放器样式（启动页预加载后可同步读取）
@@ -199,106 +187,6 @@ class SettingsService {
     await _save();
   }
 
-  static Future<bool> getIqyEnabled() async {
-    if (!_loaded) await _load();
-    return _iqyEnabled;
-  }
-
-  static Future<void> setIqyEnabled(bool value) async {
-    _iqyEnabled = value;
-    _loaded = true;
-    await _save();
-  }
-
-  static Future<String> getIqyCode() async {
-    if (!_loaded) await _load();
-    return _iqyCode;
-  }
-
-  static Future<void> setIqyCode(String value) async {
-    _iqyCode = value.trim().isEmpty ? 'iqym3u8' : value.trim();
-    _loaded = true;
-    await _save();
-  }
-
-  static Future<String> getIqyParseUrl() async {
-    if (!_loaded) await _load();
-    return _iqyParseUrl;
-  }
-
-  /// 同步读取专用解析接口（需先触发过一次加载）
-  static String get iqyParseUrl => _iqyParseUrl;
-
-  static Future<void> setIqyParseUrl(String value) async {
-    _iqyParseUrl = value.trim();
-    _loaded = true;
-    await _save();
-  }
-
-  /// 当前线路的播放器编码是否命中 iqym3u8 专用播放器
-  static bool isIqyLineCode(String code) {
-    if (!_iqyEnabled) return false;
-    final target = _iqyCode.trim().toLowerCase();
-    final value = code.trim().toLowerCase();
-    if (target.isEmpty || value.isEmpty) return false;
-    return value == target || value.contains(target);
-  }
-
-  static Future<bool> getProxyEnabled() async {
-    if (!_loaded) await _load();
-    return _proxyEnabled;
-  }
-
-  static Future<void> setProxyEnabled(bool value) async {
-    _proxyEnabled = value;
-    _loaded = true;
-    await _save();
-  }
-
-  static Future<bool> getProxyApiScope() async {
-    if (!_loaded) await _load();
-    return _proxyApiScope;
-  }
-
-  static Future<void> setProxyApiScope(bool value) async {
-    _proxyApiScope = value;
-    _loaded = true;
-    await _save();
-  }
-
-  static Future<bool> getProxyVideoScope() async {
-    if (!_loaded) await _load();
-    return _proxyVideoScope;
-  }
-
-  static Future<void> setProxyVideoScope(bool value) async {
-    _proxyVideoScope = value;
-    _loaded = true;
-    await _save();
-  }
-
-  static Future<bool> getProxyWebScope() async {
-    if (!_loaded) await _load();
-    return _proxyWebScope;
-  }
-
-  static Future<void> setProxyWebScope(bool value) async {
-    _proxyWebScope = value;
-    _loaded = true;
-    await _save();
-  }
-
-  static Future<String> getProxyNodeLink() async {
-    if (!_loaded) await _load();
-    return _proxyNodeLink;
-  }
-
-  static Future<void> setProxyNodeLink(String value) async {
-    _proxyNodeLink = value;
-    _loaded = true;
-    await _save();
-  }
-
   static Future<void> _load() async {
     try {
       final file = await _file();
@@ -345,30 +233,6 @@ class SettingsService {
           if (data['videoFill'] is bool) {
             _videoFill = data['videoFill'] as bool;
           }
-          if (data['iqyEnabled'] is bool) {
-            _iqyEnabled = data['iqyEnabled'] as bool;
-          }
-          if (data['iqyCode'] is String && (data['iqyCode'] as String).trim().isNotEmpty) {
-            _iqyCode = (data['iqyCode'] as String).trim();
-          }
-          if (data['iqyParseUrl'] is String) {
-            _iqyParseUrl = (data['iqyParseUrl'] as String).trim();
-          }
-          if (data['proxyEnabled'] is bool) {
-            _proxyEnabled = data['proxyEnabled'] as bool;
-          }
-          if (data['proxyApiScope'] is bool) {
-            _proxyApiScope = data['proxyApiScope'] as bool;
-          }
-          if (data['proxyVideoScope'] is bool) {
-            _proxyVideoScope = data['proxyVideoScope'] as bool;
-          }
-          if (data['proxyWebScope'] is bool) {
-            _proxyWebScope = data['proxyWebScope'] as bool;
-          }
-          if (data['proxyNodeLink'] is String) {
-            _proxyNodeLink = data['proxyNodeLink'] as String;
-          }
         }
       }
     } catch (_) {}
@@ -391,14 +255,6 @@ class SettingsService {
         'skipOutro': _skipOutro,
         'outroSeconds': _outroSeconds,
         'videoFill': _videoFill,
-        'iqyEnabled': _iqyEnabled,
-        'iqyCode': _iqyCode,
-        'iqyParseUrl': _iqyParseUrl,
-        'proxyEnabled': _proxyEnabled,
-        'proxyApiScope': _proxyApiScope,
-        'proxyVideoScope': _proxyVideoScope,
-        'proxyWebScope': _proxyWebScope,
-        'proxyNodeLink': _proxyNodeLink,
       }));
     } catch (_) {}
   }
