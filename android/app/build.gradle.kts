@@ -38,6 +38,11 @@ android {
                 storeFile = file(keystoreProperties["storeFile"] as String)
                 storePassword = keystoreProperties["storePassword"] as String
             }
+            // 同时启用 v1/v2/v3：仅 v2 签名在部分 vivo 等安装器 / Android 7 以下
+            // 会报「安装包缺乏开发者证书」，导致应用无法安装
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 
