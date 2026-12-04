@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'dart:io' show Platform;
+import 'dart:io' show Platform, HttpHeaders;
 import 'dart:ui' as ui;
 
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:android_intent_plus/flag.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -229,10 +230,14 @@ class _PlayerPageState extends State<PlayerPage> {
     _clearSkipUndo();
 
     var target = ep.url;
-    // 普通网页地址（非直链、非平台页）：直接交给网页播放接口
+    // 普通网页地址：先探测无后缀地址是否为媒体流，是则直接播放，否则走网页播放
     if (AppConstants.isWebPage(target)) {
-      await _openWebPlay(target, auto: true, replace: true);
-      return;
+      final isStream = await _isDirectStream(target);
+      if (!mounted) return;
+      if (!isStream) {
+        await _openWebPlay(target, auto: true, replace: true);
+        return;
+      }
     }
     // QQ / 爱奇艺 / 优酷 / 芒果TV / 哔哩哔哩 等平台播放页先走 JSON 解析
     if (ParseService.needsParse(target)) {
@@ -820,6 +825,59 @@ class _PlayerPageState extends State<PlayerPage> {
       }
     }
     if (mounted) _toast('未找到可用的外部播放器，建议安装 PotPlayer');
+  }
+
+  /// 探测无后缀地址是否为可直接播放的媒体流
+  ///
+  /// 先 HEAD，站点不支持时用 1 字节 GET；根据 Content-Type 判断，
+  /// 无法判断时按网页处理，避免把 HTML 页面塞给播放器。
+  Future<bool> _isDirectStream(String url) async {
+    const ua = 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 '
+        '(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36';
+    bool isMedia(String? contentType) {
+      final t = (contentType ?? '').toLowerCase();
+      return t.contains('mpegurl') ||
+          t.startsWith('video/') ||
+          t.startsWith('audio/') ||
+          t.contains('octet-stream');
+    }
+
+    final dio = Dio(BaseOptions(
+      connectTimeout: const Duration(seconds: 3),
+      receiveTimeout: const Duration(seconds: 3),
+    ));
+    try {
+      final res = await dio.head<String>(
+        url,
+        options: Options(
+          followRedirects: true,
+          validateStatus: (s) => s != null && s >= 200 && s < 400,
+          headers: {HttpHeaders.userAgentHeader: ua},
+        ),
+      );
+      final ct = res.headers.value(HttpHeaders.contentTypeHeader);
+      if (isMedia(ct)) return true;
+      if ((ct ?? '').toLowerCase().contains('text/html')) return false;
+    } catch (_) {
+      // 不支持 HEAD 时继续用 GET 探测
+    }
+    try {
+      final res = await dio.get<dynamic>(
+        url,
+        options: Options(
+          followRedirects: true,
+          responseType: ResponseType.bytes,
+          validateStatus: (s) => s != null && s >= 200 && s < 400,
+          headers: {
+            HttpHeaders.userAgentHeader: ua,
+            HttpHeaders.rangeHeader: 'bytes=0-1',
+          },
+        ),
+      );
+      return isMedia(res.headers.value(HttpHeaders.contentTypeHeader));
+    } catch (_) {
+      return false;
+    }
   }
 
   /// 网页播放：App 内置 WebView 打开「接口地址 + 播放页地址」，不跳浏览器

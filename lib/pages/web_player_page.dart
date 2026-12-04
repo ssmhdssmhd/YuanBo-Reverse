@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -45,14 +47,16 @@ class _WebPlayerPageState extends State<WebPlayerPage> {
 
   Future<void> _init() async {
     await WebPlayService.load();
-    // 每次进入都拉取最新仓库配置，保证接口列表完整、默认接口可用
-    try {
-      await WebPlayService.sync();
-    } catch (_) {}
     if (!mounted) return;
-    final api = WebPlayService.defaultApi ?? WebPlayService.fallback;
+    // 并发探测所有接口，自动使用响应最快的；不等待仓库同步
+    final api = await WebPlayService.fastestApi(widget.pageUrl) ??
+        WebPlayService.defaultApi ??
+        WebPlayService.fallback;
+    if (!mounted) return;
     setState(() => _api = api);
     _load(api);
+    // 后台同步最新接口，供下次打开使用
+    unawaited(WebPlayService.sync().catchError((Object _) => 0));
   }
 
   void _load(WebPlayApi api) {

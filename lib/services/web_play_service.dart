@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -128,6 +129,70 @@ class WebPlayService {
       }
     }
     return _apis.first;
+  }
+
+  /// 并发探测所有网页播放接口，返回最先响应的接口（即速度最快）
+  ///
+  /// 探测只做 HEAD / 1 字节 GET，不加载完整页面；
+  /// 全部失败时返回 null，由调用方回退到默认接口。
+  static Future<WebPlayApi?> fastestApi(String pageUrl) async {
+    await _ensureLoaded();
+    if (_apis.isEmpty) return null;
+    final completer = Completer<WebPlayApi?>();
+    var remaining = _apis.length;
+    for (final api in _apis) {
+      _probe(buildUrl(api, pageUrl)).then((ok) {
+        if (ok && !completer.isCompleted) completer.complete(api);
+      }).whenComplete(() {
+        remaining--;
+        if (remaining == 0 && !completer.isCompleted) {
+          completer.complete(null);
+        }
+      });
+    }
+    return completer.future.timeout(
+      const Duration(seconds: 4),
+      onTimeout: () => null,
+    );
+  }
+
+  static Future<bool> _probe(String url) async {
+    const ua = 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 '
+        '(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36';
+    final dio = Dio(BaseOptions(
+      connectTimeout: const Duration(seconds: 3),
+      receiveTimeout: const Duration(seconds: 3),
+    ));
+    try {
+      final res = await dio.head<String>(
+        url,
+        options: Options(
+          followRedirects: true,
+          validateStatus: (s) => s != null && s >= 200 && s < 400,
+          headers: {HttpHeaders.userAgentHeader: ua},
+        ),
+      );
+      return res.statusCode != null && res.statusCode! < 400;
+    } catch (_) {
+      // 部分站点不支持 HEAD，用 1 字节 GET 兜底
+    }
+    try {
+      final res = await dio.get<dynamic>(
+        url,
+        options: Options(
+          followRedirects: true,
+          responseType: ResponseType.bytes,
+          validateStatus: (s) => s != null && s >= 200 && s < 400,
+          headers: {
+            HttpHeaders.userAgentHeader: ua,
+            HttpHeaders.rangeHeader: 'bytes=0-0',
+          },
+        ),
+      );
+      return res.statusCode != null && res.statusCode! < 400;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// 并发请求所有镜像，取第一个成功结果；单个镜像 6 秒超时，避免长时间无响应
