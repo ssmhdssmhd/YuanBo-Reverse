@@ -42,7 +42,7 @@ class ProxyService extends ChangeNotifier {
   static const MethodChannel _webChannel =
       MethodChannel('com.moxi.yuanbo/web_proxy');
 
-  final FlutterV2ray _core = FlutterV2ray();
+  final FlutterV2ray _core = FlutterV2ray(onStatusChanged: (status) {});
 
   final List<ProxyNode> _nodes = [];
   List<ProxyNode> get nodes => List.unmodifiable(_nodes);
@@ -246,7 +246,7 @@ class ProxyService extends ChangeNotifier {
       final parser = FlutterV2ray.parseFromURL(node.link);
       final cfg = parser.getFullConfiguration();
       final ms = await _core
-          .getServerDelay(config: _jsonOf(cfg), url: _delayTestUrl)
+          .getServerDelay(config: jsonEncode(_jsonOf(cfg)), url: _delayTestUrl)
           .timeout(const Duration(seconds: 8));
       node.delayMs = ms > 0 ? ms : null;
     } catch (_) {

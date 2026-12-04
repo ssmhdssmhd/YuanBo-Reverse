@@ -7,7 +7,7 @@
 
 | 项目 | 值 |
 |------|------|
-| 当前版本 | v1.0.60 |
+| 当前版本 | v1.0.61 |
 | 构建时间 | 2026-11-26 |
 | 技术栈 | Flutter + GetX + video_player + media_kit(MPV) + Dio + WebView |
 | 编译方式 | GitHub Actions 云端编译 |
@@ -246,7 +246,8 @@ flutter build apk --release
 
 ## 版本更新日志
 
-### v1.0.60 (20261205)
+### v1.0.61 (20261205)
+- 修正 flutter_v2ray 2.x API 调用（状态回调、测速配置参数）
 - Flutter 镜像仓库排除 Xray 内核依赖分组，确保代理内核稳定从 GitHub 解析
 - 修正代理内核 AAR 的 Gradle 解析顺序，避免 Flutter 镜像 5xx 导致构建失败
 - 设置新增「网络代理」：从 https://asfn.awafuns.cn 抓取免费 V2Ray 节点
