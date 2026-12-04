@@ -7,7 +7,7 @@
 
 | 项目 | 值 |
 |------|------|
-| 当前版本 | v1.0.58 |
+| 当前版本 | v1.0.59 |
 | 构建时间 | 2026-11-26 |
 | 技术栈 | Flutter + GetX + video_player + media_kit(MPV) + Dio + WebView |
 | 编译方式 | GitHub Actions 云端编译 |
@@ -246,7 +246,8 @@ flutter build apk --release
 
 ## 版本更新日志
 
-### v1.0.58 (20261205)
+### v1.0.59 (20261205)
+- 修正代理内核 AAR 的 Gradle 解析顺序，避免 Flutter 镜像 5xx 导致构建失败
 - 设置新增「网络代理」：从 https://asfn.awafuns.cn 抓取免费 V2Ray 节点
 - 支持一键测速，按延迟从低到高排序显示，可选择节点
 - 内置 Xray 内核（proxyOnly 本地代理，无需 VPN 权限），可分别启用：
