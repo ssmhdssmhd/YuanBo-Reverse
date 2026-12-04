@@ -35,6 +35,9 @@ class SettingsService {
   static int _quality = 0;
   static bool _pipEnabled = false;
 
+  /// 播放失败时是否显示原始技术报错（默认关闭）
+  static bool _showPlayError = false;
+
   /// 自动跳过片头 / 片尾
   static bool _skipIntro = false;
   static int _introSeconds = 90;
@@ -124,6 +127,17 @@ class SettingsService {
   static Future<bool> getPipEnabled() async {
     if (!_loaded) await _load();
     return _pipEnabled;
+  }
+
+  static Future<bool> getShowPlayError() async {
+    if (!_loaded) await _load();
+    return _showPlayError;
+  }
+
+  static Future<void> setShowPlayError(bool value) async {
+    _showPlayError = value;
+    _loaded = true;
+    await _save();
   }
 
   static Future<void> setPipEnabled(bool value) async {
@@ -218,6 +232,9 @@ class SettingsService {
           if (data['pip'] is bool) {
             _pipEnabled = data['pip'] as bool;
           }
+          if (data['showPlayError'] is bool) {
+            _showPlayError = data['showPlayError'] as bool;
+          }
           if (data['skipIntro'] is bool) {
             _skipIntro = data['skipIntro'] as bool;
           }
@@ -250,6 +267,7 @@ class SettingsService {
         'showSearch': _showSearch,
         'quality': _quality,
         'pip': _pipEnabled,
+        'showPlayError': _showPlayError,
         'skipIntro': _skipIntro,
         'introSeconds': _introSeconds,
         'skipOutro': _skipOutro,

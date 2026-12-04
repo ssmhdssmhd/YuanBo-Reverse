@@ -18,6 +18,7 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _showSearch = true;
   int _quality = 0;
   bool _pip = false;
+  bool _showPlayError = false;
 
   @override
   void initState() {
@@ -30,12 +31,14 @@ class _SettingsPageState extends State<SettingsPage> {
     final showSearch = await SettingsService.getShowSearch();
     final quality = await SettingsService.getQuality();
     final pip = await SettingsService.getPipEnabled();
+    final showPlayError = await SettingsService.getShowPlayError();
     if (mounted) {
       setState(() {
         _style = style;
         _showSearch = showSearch;
         _quality = quality;
         _pip = pip;
+        _showPlayError = showPlayError;
       });
     }
   }
@@ -56,6 +59,11 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _togglePip(bool value) async {
     setState(() => _pip = value);
     await SettingsService.setPipEnabled(value);
+  }
+
+  Future<void> _togglePlayError(bool value) async {
+    setState(() => _showPlayError = value);
+    await SettingsService.setShowPlayError(value);
   }
 
   String _styleLabel(int style) {
@@ -188,6 +196,23 @@ class _SettingsPageState extends State<SettingsPage> {
                       style: TextStyle(color: Colors.white, fontSize: 15)),
                   subtitle: const Text(
                     '默认关闭。开启后播放时切到后台会自动缩为小窗，也可在播放器内手动进入（需 Android 8.0+）',
+                    style: TextStyle(
+                        color: GlassTheme.textMuted, fontSize: 12, height: 1.5),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              GlassCard(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                child: SwitchListTile(
+                  value: _showPlayError,
+                  onChanged: _togglePlayError,
+                  secondary: const Icon(Icons.bug_report_outlined,
+                      color: GlassTheme.accent),
+                  title: const Text('播放错误显示',
+                      style: TextStyle(color: Colors.white, fontSize: 15)),
+                  subtitle: const Text(
+                    '默认关闭。开启后播放失败页面会显示原始技术报错，便于排查问题',
                     style: TextStyle(
                         color: GlassTheme.textMuted, fontSize: 12, height: 1.5),
                   ),

@@ -150,6 +150,9 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _introSkipped = false;
   bool _outroSkipped = false;
 
+  /// 播放失败时是否显示原始技术报错（设置项，默认关闭）
+  bool _showPlayError = false;
+
   /// 跳过提示（可撤销）
   String? _skipUndoLabel;
   int? _skipUndoMs;
@@ -182,6 +185,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _introSeconds = await SettingsService.getIntroSeconds();
     _skipOutro = await SettingsService.getSkipOutro();
     _outroSeconds = await SettingsService.getOutroSeconds();
+    _showPlayError = await SettingsService.getShowPlayError();
     final pip = await SettingsService.getPipEnabled();
     await SystemLevelService.setPipEnabled(pip);
     await SystemLevelService.setPlaying(true);
@@ -1531,7 +1535,9 @@ class _PlayerPageState extends State<PlayerPage> {
             Text(_error!,
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.5)),
-            if (_errorRaw != null && _errorRaw != _error) ...[
+            if (_showPlayError &&
+                _errorRaw != null &&
+                _errorRaw != _error) ...[
               const SizedBox(height: 6),
               Text(
                 _errorRaw!,
