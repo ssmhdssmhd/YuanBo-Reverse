@@ -48,6 +48,24 @@ jobs:
       - name: Build release APK
         run: flutter build apk --release
 
+      # AGP 在 minSdk >= 24 时会跳过 v1 签名，这里用 apksigner 补签，
+      # 让 APK 同时包含 v1 + v2 + v3，避免部分安装器提示「安装包缺乏开发者证书」
+      - name: Sign APK (v1 + v2 + v3)
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks android/app/release.keystore \
+            --ks-key-alias yuanbo \
+            --ks-pass pass:yuanbo2026 \
+            --key-pass pass:yuanbo2026 \
+            --min-sdk-version 21 \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            "$APK"
+          "$BUILD_TOOLS/apksigner" verify --min-sdk-version 21 --verbose "$APK" | head -12
+
       - name: Rename APK with version
         run: |
           VERSION=$(grep '^version:' pubspec.yaml | head -1 | sed 's/version: //' | sed 's/+.*//')
