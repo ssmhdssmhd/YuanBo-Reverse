@@ -33,6 +33,22 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+// Flutter 国内镜像返回 5xx 时会拖垮 Xray AAR 的依赖解析，
+// 这里让镜像仓库不再处理 com.github.2dust 分组，交给上面的 GitHub ivy 仓库。
+gradle.projectsEvaluated {
+    allprojects {
+        repositories
+            .withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository::class.java)
+            .configureEach {
+                if (url.toString().contains("storage.flutter-io.cn")) {
+                    content {
+                        excludeGroup("com.github.2dust")
+                    }
+                }
+            }
+    }
+}
+
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
