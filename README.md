@@ -7,7 +7,7 @@
 
 | 项目 | 值 |
 |------|------|
-| 当前版本 | v1.0.63 |
+| 当前版本 | v1.0.64 |
 | 构建时间 | 2026-11-26 |
 | 技术栈 | Flutter + GetX + video_player + media_kit(MPV) + Dio + WebView |
 | 编译方式 | GitHub Actions 云端编译 |
@@ -245,6 +245,12 @@ flutter build apk --release
 - `reverse/analysis/` - API 端点与 Dart 架构分析
 
 ## 版本更新日志
+
+### v1.0.64 (20261205)
+- 代理测速改为 TCP 连接测速：32 并发、单节点 1.5 秒超时，几百个节点通常几秒完成
+- 移除逐节点启动 Xray 内核的慢速测速方式，超时节点不再阻塞其它节点
+- 过滤 Xray 内核不支持的 hysteria2 / hy2 节点，减少无效测速
+- 仍按延迟从低到高排序，超时节点排在最后
 
 ### v1.0.63 (20261205)
 - 安装包改为 v1 + v2 + v3 全签名（CI 用 apksigner 补签 v1），兼容 vivo 等安装器

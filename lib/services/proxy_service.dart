@@ -35,9 +35,12 @@ class ProxyService extends ChangeNotifier {
   static final ProxyService instance = ProxyService._();
 
   static const String _sourceUrl = 'https://asfn.awafuns.cn/api/subscriptions.json';
-  static const String _delayTestUrl = 'https://www.gstatic.com/generate_204';
   static const int socksPort = 10808;
   static const int httpPort = 10809;
+
+  /// 测速并发数与单个节点 TCP 连接超时
+  static const int _testConcurrency = 32;
+  static const int _tcpTimeoutMs = 1500;
 
   static const MethodChannel _webChannel =
       MethodChannel('com.moxi.yuanbo/web_proxy');
@@ -184,7 +187,8 @@ class ProxyService extends ChangeNotifier {
   }
 
   List<String> _extractLinks(String body) {
-    final re = RegExp(r'''(?:vmess|vless|trojan|ss|hysteria2|hy2)://[^\s"'<>]+''');
+    // Xray 内核不支持 hysteria2，抓取时直接排除，避免无效节点拖慢测速
+    final re = RegExp(r'''(?:vmess|vless|trojan|ss|socks)://[^\s"'<>]+''');
     return re.allMatches(body).map((m) => m.group(0)!).toList();
   }
 
@@ -218,22 +222,24 @@ class ProxyService extends ChangeNotifier {
     _coreReady = true;
   }
 
-  /// 全部测速，按延迟从低到高排序（超时排在最后）
+  /// 全部测速，按延迟从低到高排序（超时排在最后）。
+  ///
+  /// 使用 TCP 连接耗时作为延迟：无需为每个节点启动一次 Xray 内核，
+  /// 32 并发 + 1.5 秒超时，几百个节点通常几秒内完成。
   Future<void> testAll() async {
     if (testing || _nodes.isEmpty) return;
     testing = true;
     testedCount = 0;
     error = null;
+    for (final node in _nodes) {
+      node.tested = false;
+      node.delayMs = null;
+    }
     notifyListeners();
     try {
-      await _ensureCore();
       final list = List<ProxyNode>.of(_nodes);
-      for (var i = 0; i < list.length; i += 4) {
-        final batch = list.sublist(i, min(i + 4, list.length));
-        await Future.wait(batch.map(_testOne));
-        _sortNodes();
-        notifyListeners();
-      }
+      await _runPool(list, _testConcurrency, _tcpTestOne);
+      _sortNodes();
     } catch (e) {
       error = '测速失败：$e';
     }
@@ -241,20 +247,91 @@ class ProxyService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _testOne(ProxyNode node) async {
-    try {
-      final parser = FlutterV2ray.parseFromURL(node.link);
-      final cfg = parser.getFullConfiguration();
-      final ms = await _core
-          .getServerDelay(config: jsonEncode(_jsonOf(cfg)), url: _delayTestUrl)
-          .timeout(const Duration(seconds: 8));
-      node.delayMs = ms > 0 ? ms : null;
-    } catch (_) {
+  /// 固定并发数的任务池：某个节点超时不会阻塞其它节点
+  Future<void> _runPool<T>(
+    List<T> items,
+    int concurrency,
+    Future<void> Function(T) worker,
+  ) async {
+    var index = 0;
+    Future<void> run() async {
+      while (true) {
+        final i = index++;
+        if (i >= items.length) return;
+        await worker(items[i]);
+      }
+    }
+
+    await Future.wait(
+      List.generate(min(concurrency, items.length), (_) => run()),
+    );
+  }
+
+  Future<void> _tcpTestOne(ProxyNode node) async {
+    final address = _hostPortOf(node.link);
+    if (address == null) {
       node.delayMs = null;
+    } else {
+      final watch = Stopwatch()..start();
+      Socket? socket;
+      try {
+        socket = await Socket.connect(
+          address.host,
+          address.port,
+          timeout: const Duration(milliseconds: _tcpTimeoutMs),
+        );
+        node.delayMs = watch.elapsedMilliseconds.clamp(1, 99999).toInt();
+      } catch (_) {
+        node.delayMs = null;
+      } finally {
+        socket?.destroy();
+      }
     }
     node.tested = true;
     testedCount++;
-    notifyListeners();
+    // 每完成几个节点刷新一次，兼顾实时排序与 UI 流畅度
+    if (testedCount % 4 == 0) {
+      _sortNodes();
+      notifyListeners();
+    }
+  }
+
+  /// 从分享链接中解析服务器地址与端口（用于 TCP 测速）
+  ({String host, int port})? _hostPortOf(String link) {
+    try {
+      if (link.startsWith('vmess://')) {
+        final raw = link.substring(8).split('#').first;
+        final map = jsonDecode(
+            utf8.decode(base64.decode(base64.normalize(raw))));
+        if (map is Map) {
+          final host = (map['add'] ?? '').toString().trim();
+          final port = int.tryParse((map['port'] ?? '').toString()) ?? 443;
+          if (host.isNotEmpty) return (host: host, port: port);
+        }
+        return null;
+      }
+      if (link.startsWith('ss://')) {
+        var body = link.substring(5).split('#').first;
+        // 旧格式 ss://base64(method:password@host:port)
+        if (!body.contains('@')) {
+          body = utf8.decode(base64.decode(base64.normalize(body)));
+        }
+        final at = body.lastIndexOf('@');
+        if (at >= 0) {
+          final hp = body.substring(at + 1).split('/').first.split('?').first;
+          final uri = Uri.tryParse('tcp://$hp');
+          if (uri != null && uri.host.isNotEmpty) {
+            return (host: uri.host, port: uri.hasPort ? uri.port : 443);
+          }
+        }
+        return null;
+      }
+      final uri = Uri.parse(link);
+      if (uri.host.isNotEmpty) {
+        return (host: uri.host, port: uri.hasPort ? uri.port : 443);
+      }
+    } catch (_) {}
+    return null;
   }
 
   void _sortNodes() {
