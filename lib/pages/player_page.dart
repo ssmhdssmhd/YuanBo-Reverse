@@ -260,14 +260,27 @@ class _PlayerPageState extends State<PlayerPage> {
       );
       if (!mounted) return;
       if (resolved == null) {
-        setState(() {
-          _parsing = false;
-          _error = ParseService.count == 0
-              ? '该视频来自平台播放页，尚未配置 JSON 解析接口，已尝试用网页播放打开。\n'
-                  '也可在「播放器源 → 视频解析」添加解析接口。'
-              : '平台视频解析失败，已尝试用网页播放打开；也可检查解析接口或更换资源站。';
-        });
-        await _openWebPlay(target, auto: true);
+        final message = ParseService.count == 0
+            ? '该视频来自平台播放页，尚未配置 JSON 解析接口，已尝试用网页播放打开。\n'
+                '也可在「播放器源 → 视频解析」添加解析接口。'
+            : '平台视频解析失败，已尝试用网页播放打开；也可检查解析接口或更换资源站。';
+        if (_showPlayError) {
+          // 开启错误显示：保留失败页（含重试 / 换源入口），网页播放覆盖在上层
+          setState(() {
+            _parsing = false;
+            _error = message;
+          });
+          await _openWebPlay(target, auto: true);
+        } else {
+          // 关闭错误显示：不展示失败页，直接尝试网页播放
+          setState(() => _parsing = false);
+          final opened =
+              await _openWebPlay(target, auto: true, replace: true);
+          if (!opened && mounted) {
+            _toast('播放失败，请切换线路或资源站');
+            Get.back();
+          }
+        }
         return;
       }
       target = resolved;
@@ -323,11 +336,19 @@ class _PlayerPageState extends State<PlayerPage> {
       _scheduleHide();
       // 进度条缩略图改为首次拖动时按需创建，避免起播阶段抢占视频带宽
     } catch (e) {
-      if (mounted) {
+      if (!mounted) return;
+      if (_showPlayError) {
         setState(() {
           _errorRaw = e.toString();
           _error = _friendlyError(e.toString());
         });
+      } else {
+        // 关闭错误显示：不展示失败页，直接尝试网页播放
+        final opened = await _openWebPlay(target, auto: true, replace: true);
+        if (!opened && mounted) {
+          _toast('播放失败，请切换线路或资源站');
+          Get.back();
+        }
       }
     }
   }
@@ -888,7 +909,8 @@ class _PlayerPageState extends State<PlayerPage> {
   ///
   /// [replace] 为 true 时用网页播放页替换当前播放页，
   /// 避免返回时停留在无法播放的空播放器上。
-  Future<void> _openWebPlay(
+  /// 返回是否成功打开网页播放页。
+  Future<bool> _openWebPlay(
     String videoUrl, {
     bool auto = false,
     bool replace = false,
@@ -896,9 +918,9 @@ class _PlayerPageState extends State<PlayerPage> {
     await WebPlayService.load();
     if (WebPlayService.count == 0) {
       if (!auto) _toast('请先在「播放器源 → 网页播放接口」添加接口');
-      return;
+      return false;
     }
-    if (!mounted) return;
+    if (!mounted) return false;
     _setKeepScreenOn(false);
     final page = WebPlayerPage(
       pageUrl: videoUrl,
@@ -909,6 +931,7 @@ class _PlayerPageState extends State<PlayerPage> {
     } else {
       await Get.to(() => page);
     }
+    return true;
   }
 
   /// 切换资源站：按片名在其他源重新搜索并续播当前集

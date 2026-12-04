@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:yuanbo/models/web_play_api.dart';
+import 'package:yuanbo/services/settings_service.dart';
 import 'package:yuanbo/services/system_level_service.dart';
 import 'package:yuanbo/services/web_play_service.dart';
 import 'package:yuanbo/theme/glass_theme.dart';
@@ -27,6 +28,7 @@ class _WebPlayerPageState extends State<WebPlayerPage> {
   bool _loading = true;
   String? _error;
   bool _fallbacking = false;
+  bool _showPlayError = false;
   final Set<String> _tried = {};
 
   @override
@@ -47,6 +49,7 @@ class _WebPlayerPageState extends State<WebPlayerPage> {
 
   Future<void> _init() async {
     await WebPlayService.load();
+    _showPlayError = await SettingsService.getShowPlayError();
     if (!mounted) return;
     // 并发探测所有接口，自动使用响应最快的；不等待仓库同步
     final api = await WebPlayService.fastestApi(widget.pageUrl) ??
@@ -86,7 +89,9 @@ class _WebPlayerPageState extends State<WebPlayerPage> {
             if ((error.isForMainFrame ?? true) && mounted) {
               setState(() {
                 _loading = false;
-                _error = '页面加载失败：${error.description}';
+                _error = _showPlayError
+                    ? '页面加载失败：${error.description}'
+                    : '页面加载失败，请重试或切换接口';
               });
               _autoFallback();
             }
