@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:yuanbo/pages/home_page.dart';
+import 'package:yuanbo/pages/proxy_page.dart';
 import 'package:yuanbo/services/settings_service.dart';
 import 'package:yuanbo/theme/glass_theme.dart';
 import 'package:yuanbo/widgets/glass_card.dart';
@@ -250,6 +251,45 @@ class _SettingsPageState extends State<SettingsPage> {
                         child: const Text('保存'),
                       ),
                     ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              GlassCard(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                onTap: () => Get.to(() => const ProxyPage()),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: GlassTheme.accent.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: const Icon(Icons.shield_outlined,
+                          color: GlassTheme.accent, size: 19),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('网络代理',
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600)),
+                          SizedBox(height: 2),
+                          Text('免费节点 · 测速排序 · 分场景启用',
+                              style: TextStyle(
+                                  color: GlassTheme.textMuted, fontSize: 11)),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right_rounded,
+                        color: GlassTheme.textMuted, size: 20),
                   ],
                 ),
               ),

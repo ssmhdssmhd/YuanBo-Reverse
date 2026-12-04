@@ -17,7 +17,7 @@ import 'package:yuanbo/utils/constants.dart';
 /// - open 前注入缓存 / 硬解 / 快速解码等 mpv 参数；
 /// - 支持 [prewarm]：首页空闲时提前初始化内核。
 class MpvPlayerAdapter extends ChangeNotifier {
-  MpvPlayerAdapter(this.url, {Map<String, String>? httpHeaders})
+  MpvPlayerAdapter(this.url, {Map<String, String>? httpHeaders, this.proxy})
       : _httpHeaders = httpHeaders ?? const {} {
     _ensureShared();
     player = _sharedPlayer!;
@@ -34,6 +34,9 @@ class MpvPlayerAdapter extends ChangeNotifier {
 
   /// 本次打开附带的 HTTP 头（UA / Referer），用于部分需要防盗链的 m3u8
   final Map<String, String> _httpHeaders;
+
+  /// 网络代理地址，如 http://127.0.0.1:10809（为空表示直连）
+  final String? proxy;
   late final Player player;
   late final VideoController videoController;
   final List<StreamSubscription<dynamic>> _subs = [];
@@ -175,6 +178,7 @@ class MpvPlayerAdapter extends ChangeNotifier {
     // 直接起播（play: true），不等 open 完成才渲染 UI；
     // 画面尺寸 / 时长流到达后即视为初始化完成
     _applyStart();
+    _applyProxy();
     unawaited(player
         .open(
           Media(url, httpHeaders: _httpHeaders.isEmpty ? null : _httpHeaders),
@@ -185,6 +189,16 @@ class MpvPlayerAdapter extends ChangeNotifier {
       _initialized = true;
       notifyListeners();
     }));
+  }
+
+  /// 视频代理：按当前代理开关决定是否走本地 Xray
+  void _applyProxy() {
+    try {
+      final platform = player.platform;
+      if (platform is NativePlayer) {
+        platform.setProperty('proxy', proxy ?? '');
+      }
+    } catch (_) {}
   }
 
   void _applyStart() {

@@ -22,6 +22,7 @@ import 'package:yuanbo/pages/web_player_page.dart';
 import 'package:yuanbo/services/api_service.dart';
 import 'package:yuanbo/services/history_service.dart';
 import 'package:yuanbo/services/parse_service.dart';
+import 'package:yuanbo/services/proxy_service.dart';
 import 'package:yuanbo/services/mpv_player_adapter.dart';
 import 'package:yuanbo/services/settings_service.dart';
 import 'package:yuanbo/services/source_service.dart';
@@ -307,7 +308,11 @@ class _PlayerPageState extends State<PlayerPage> {
       dynamic ctrl;
       if (_style == SettingsService.playerV4) {
         // 播放器 4：libmpv 内核（共享 Player，换集近乎秒开）
-        final mpv = MpvPlayerAdapter(target, httpHeaders: headers);
+        final mpv = MpvPlayerAdapter(
+          target,
+          httpHeaders: headers,
+          proxy: ProxyService.instance.mediaProxy,
+        );
         mpv.startAt(resumeMs);
         await mpv.initialize();
         ctrl = mpv;

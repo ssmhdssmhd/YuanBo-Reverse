@@ -7,7 +7,7 @@
 
 | 项目 | 值 |
 |------|------|
-| 当前版本 | v1.0.57 |
+| 当前版本 | v1.0.58 |
 | 构建时间 | 2026-11-26 |
 | 技术栈 | Flutter + GetX + video_player + media_kit(MPV) + Dio + WebView |
 | 编译方式 | GitHub Actions 云端编译 |
@@ -245,6 +245,15 @@ flutter build apk --release
 - `reverse/analysis/` - API 端点与 Dart 架构分析
 
 ## 版本更新日志
+
+### v1.0.58 (20261205)
+- 设置新增「网络代理」：从 https://asfn.awafuns.cn 抓取免费 V2Ray 节点
+- 支持一键测速，按延迟从低到高排序显示，可选择节点
+- 内置 Xray 内核（proxyOnly 本地代理，无需 VPN 权限），可分别启用：
+  - 接口请求（资源站 / 搜索 / 解析，Dart HTTP 走本地 10809 端口）
+  - 视频播放（MPV 播放器走本地代理，m3u8 / mp4）
+  - 内置网页（WebView 通过 ProxyController 走本地代理）
+- 代理启停、节点与三个作用范围开关均持久化，下次启动自动恢复
 
 ### v1.0.57 (20261204)
 - 修正 v1.0.56 编译错误（专用解析接口读取方式），功能与 v1.0.56 一致

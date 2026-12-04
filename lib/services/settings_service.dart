@@ -48,6 +48,13 @@ class SettingsService {
   static bool _iqyEnabled = true;
   static String _iqyCode = 'iqym3u8';
   static String _iqyParseUrl = 'https://www.iqiyizyjx.com/?url=';
+
+  /// 网络代理
+  static bool _proxyEnabled = false;
+  static bool _proxyApiScope = true;
+  static bool _proxyVideoScope = true;
+  static bool _proxyWebScope = true;
+  static String _proxyNodeLink = '';
   static bool _loaded = false;
 
   /// 已缓存的播放器样式（启动页预加载后可同步读取）
@@ -237,6 +244,61 @@ class SettingsService {
     return value == target || value.contains(target);
   }
 
+  static Future<bool> getProxyEnabled() async {
+    if (!_loaded) await _load();
+    return _proxyEnabled;
+  }
+
+  static Future<void> setProxyEnabled(bool value) async {
+    _proxyEnabled = value;
+    _loaded = true;
+    await _save();
+  }
+
+  static Future<bool> getProxyApiScope() async {
+    if (!_loaded) await _load();
+    return _proxyApiScope;
+  }
+
+  static Future<void> setProxyApiScope(bool value) async {
+    _proxyApiScope = value;
+    _loaded = true;
+    await _save();
+  }
+
+  static Future<bool> getProxyVideoScope() async {
+    if (!_loaded) await _load();
+    return _proxyVideoScope;
+  }
+
+  static Future<void> setProxyVideoScope(bool value) async {
+    _proxyVideoScope = value;
+    _loaded = true;
+    await _save();
+  }
+
+  static Future<bool> getProxyWebScope() async {
+    if (!_loaded) await _load();
+    return _proxyWebScope;
+  }
+
+  static Future<void> setProxyWebScope(bool value) async {
+    _proxyWebScope = value;
+    _loaded = true;
+    await _save();
+  }
+
+  static Future<String> getProxyNodeLink() async {
+    if (!_loaded) await _load();
+    return _proxyNodeLink;
+  }
+
+  static Future<void> setProxyNodeLink(String value) async {
+    _proxyNodeLink = value;
+    _loaded = true;
+    await _save();
+  }
+
   static Future<void> _load() async {
     try {
       final file = await _file();
@@ -292,6 +354,21 @@ class SettingsService {
           if (data['iqyParseUrl'] is String) {
             _iqyParseUrl = (data['iqyParseUrl'] as String).trim();
           }
+          if (data['proxyEnabled'] is bool) {
+            _proxyEnabled = data['proxyEnabled'] as bool;
+          }
+          if (data['proxyApiScope'] is bool) {
+            _proxyApiScope = data['proxyApiScope'] as bool;
+          }
+          if (data['proxyVideoScope'] is bool) {
+            _proxyVideoScope = data['proxyVideoScope'] as bool;
+          }
+          if (data['proxyWebScope'] is bool) {
+            _proxyWebScope = data['proxyWebScope'] as bool;
+          }
+          if (data['proxyNodeLink'] is String) {
+            _proxyNodeLink = data['proxyNodeLink'] as String;
+          }
         }
       }
     } catch (_) {}
@@ -317,6 +394,11 @@ class SettingsService {
         'iqyEnabled': _iqyEnabled,
         'iqyCode': _iqyCode,
         'iqyParseUrl': _iqyParseUrl,
+        'proxyEnabled': _proxyEnabled,
+        'proxyApiScope': _proxyApiScope,
+        'proxyVideoScope': _proxyVideoScope,
+        'proxyWebScope': _proxyWebScope,
+        'proxyNodeLink': _proxyNodeLink,
       }));
     } catch (_) {}
   }

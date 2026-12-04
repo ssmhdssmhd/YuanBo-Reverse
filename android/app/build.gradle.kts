@@ -63,3 +63,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // 内置网页代理支持（WebView ProxyController）
+    implementation("androidx.webkit:webkit:1.12.0")
+}

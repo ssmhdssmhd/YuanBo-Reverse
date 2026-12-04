@@ -8,6 +8,8 @@ import android.os.Build
 import android.provider.Settings
 import android.util.Rational
 import android.view.WindowManager
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -70,6 +72,39 @@ class MainActivity : FlutterActivity() {
                     "releaseMulticast" -> {
                         releaseMulticastLock()
                         result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        // 内置网页（WebView）代理
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.moxi.yuanbo/web_proxy")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "setProxy" -> {
+                        val host = call.argument<String>("host") ?: "127.0.0.1"
+                        val port = call.argument<Int>("port") ?: 10809
+                        try {
+                            ProxyController.getInstance().setProxyOverride(
+                                ProxyConfig.Builder()
+                                    .addProxyRule("$host:$port")
+                                    .build(),
+                                { result.success(true) },
+                                { result.success(false) }
+                            )
+                        } catch (e: Exception) {
+                            result.error("proxy_error", e.message, null)
+                        }
+                    }
+                    "clearProxy" -> {
+                        try {
+                            ProxyController.getInstance().clearProxyOverride(
+                                { result.success(true) },
+                                { result.success(false) }
+                            )
+                        } catch (e: Exception) {
+                            result.error("proxy_error", e.message, null)
+                        }
                     }
                     else -> result.notImplemented()
                 }
