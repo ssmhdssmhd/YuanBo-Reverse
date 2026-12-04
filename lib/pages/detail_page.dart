@@ -2,12 +2,15 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:yuanbo/models/vod.dart';
 import 'package:yuanbo/pages/home_page.dart';
 import 'package:yuanbo/pages/player_page.dart';
 import 'package:yuanbo/services/api_service.dart';
 import 'package:yuanbo/services/parse_service.dart';
+import 'package:yuanbo/services/settings_service.dart';
+import 'package:yuanbo/services/web_play_service.dart';
 import 'package:yuanbo/theme/glass_theme.dart';
 import 'package:yuanbo/utils/constants.dart';
 import 'package:yuanbo/utils/text_utils.dart';
@@ -30,6 +33,7 @@ class _DetailPageState extends State<DetailPage> {
   final api = ApiService();
   VodInfo? _detail;
   bool _loading = true;
+  VideoSource _source = AppConstants.defaultSources.first;
 
   @override
   void initState() {
@@ -37,7 +41,8 @@ class _DetailPageState extends State<DetailPage> {
     final fallback = Get.isRegistered<HomeController>()
         ? Get.find<HomeController>().currentSource.value
         : AppConstants.defaultSources.first;
-    api.setSource(widget.source ?? fallback);
+    _source = widget.source ?? fallback;
+    api.setSource(_source);
     _loadDetail();
   }
 
@@ -255,10 +260,30 @@ class _DetailPageState extends State<DetailPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '播放线路：${line.name}（${line.episodes.length}集）',
-                style: const TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.bold),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '播放线路：${line.name}（${line.episodes.length}集）',
+                      style: const TextStyle(
+                          color: Colors.white, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => _showPlayParams(vod, line),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      minimumSize: const Size(0, 28),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    icon: const Icon(Icons.tune,
+                        size: 14, color: GlassTheme.accent),
+                    label: const Text(
+                      '播放参数',
+                      style: TextStyle(color: GlassTheme.accent, fontSize: 12),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 10),
               SizedBox(
@@ -303,5 +328,299 @@ class _DetailPageState extends State<DetailPage> {
         ),
       );
     }).toList();
+  }
+
+  /// 播放参数（测试用）：展示当前线路每一集的来源类型与链接
+  void _showPlayParams(VodInfo vod, PlayLine line) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF1E1B3A),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => _PlayParamsSheet(
+        vod: vod,
+        line: line,
+        sourceName: _source.name,
+      ),
+    );
+  }
+}
+
+/// 播放参数面板：原始链接、来源类型、解析直链与网页播放地址均可复制
+class _PlayParamsSheet extends StatefulWidget {
+  const _PlayParamsSheet({
+    required this.vod,
+    required this.line,
+    required this.sourceName,
+  });
+
+  final VodInfo vod;
+  final PlayLine line;
+  final String sourceName;
+
+  @override
+  State<_PlayParamsSheet> createState() => _PlayParamsSheetState();
+}
+
+class _PlayParamsSheetState extends State<_PlayParamsSheet> {
+  final Map<int, String?> _parsed = {};
+  final Set<int> _parsing = {};
+
+  @override
+  void initState() {
+    super.initState();
+    Future.wait([ParseService.load(), WebPlayService.load()]).then((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  String get _playerLabel {
+    switch (SettingsService.currentPlayerStyle) {
+      case SettingsService.playerV4:
+        return 'MPV（libmpv 内核）';
+      case SettingsService.playerBili:
+        return '哔哩哔哩版（ExoPlayer）';
+      case SettingsService.playerV3:
+        return '专业版（ExoPlayer）';
+      default:
+        return '简洁版（ExoPlayer）';
+    }
+  }
+
+  String get _parseLabel {
+    if (ParseService.count == 0) return '未配置';
+    final selected = ParseService.selectedApi;
+    return selected == null
+        ? '自动（${ParseService.count} 个接口并发）'
+        : selected.name;
+  }
+
+  String get _webLabel => WebPlayService.count == 0
+      ? '未配置'
+      : '${WebPlayService.count} 个（自动选最快）';
+
+  ({String label, Color color}) _kind(String url) {
+    if (AppConstants.isDirectMedia(url)) {
+      return (label: '直链', color: GlassTheme.accent);
+    }
+    if (AppConstants.isPlatformPage(url)) {
+      return (label: '平台解析', color: const Color(0xFFFFC46B));
+    }
+    return (label: '网页播放', color: const Color(0xFF9BE7FF));
+  }
+
+  String _webUrl(String pageUrl) {
+    final api = WebPlayService.defaultApi;
+    return api == null ? '' : WebPlayService.buildUrl(api, pageUrl);
+  }
+
+  Future<void> _copy(String text, String tip) async {
+    if (text.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    _toast(tip);
+  }
+
+  Future<void> _parse(int index, String url) async {
+    setState(() => _parsing.add(index));
+    final result = await ParseService.resolve(url, noCache: true);
+    if (!mounted) return;
+    setState(() {
+      _parsing.remove(index);
+      _parsed[index] = result;
+    });
+    if (result == null) _toast('解析失败，请检查解析接口');
+  }
+
+  void _toast(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: const Color(0xFF2A2648),
+        duration: const Duration(seconds: 1),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.78,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.25),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 6, 4),
+              child: Row(
+                children: [
+                  const Text('播放参数',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold)),
+                  const Spacer(),
+                  IconButton(
+                    onPressed: () => Get.back(),
+                    icon: const Icon(Icons.close,
+                        color: GlassTheme.textMuted, size: 20),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Column(
+                children: [
+                  _paramRow(
+                      '影片', '${widget.vod.vodName}（ID ${widget.vod.vodId}）'),
+                  _paramRow('资源站', widget.sourceName),
+                  _paramRow('线路', widget.line.name),
+                  _paramRow('播放器', _playerLabel),
+                  _paramRow('解析接口', _parseLabel),
+                  _paramRow('网页接口', _webLabel),
+                ],
+              ),
+            ),
+            const Divider(color: Colors.white12, height: 1),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.only(top: 10, bottom: 16),
+                itemCount: widget.line.episodes.length,
+                itemBuilder: (_, i) =>
+                    _episodeCard(i, widget.line.episodes[i]),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _paramRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 62,
+            child: Text(label,
+                style: const TextStyle(
+                    color: GlassTheme.textMuted, fontSize: 12)),
+          ),
+          Expanded(
+            child: Text(value,
+                style: const TextStyle(
+                    color: GlassTheme.textSecondary, fontSize: 12)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _episodeCard(int index, PlayEpisode episode) {
+    final kind = _kind(episode.url);
+    final parsed = _parsed[index];
+    final webUrl = kind.label == '网页播放' ? _webUrl(episode.url) : '';
+    final parsing = _parsing.contains(index);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: GlassTheme.glassFill,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: GlassTheme.glassBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  episode.name,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600),
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: kind.color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  kind.label,
+                  style: TextStyle(color: kind.color, fontSize: 10),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          SelectableText(
+            episode.url,
+            maxLines: 3,
+            style: const TextStyle(
+                color: GlassTheme.textSecondary, fontSize: 11, height: 1.4),
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 2,
+            children: [
+              _action('复制链接', () => _copy(episode.url, '原始链接已复制')),
+              if (kind.label == '平台解析')
+                _action(
+                  parsing ? '解析中…' : '解析测试',
+                  parsing ? null : () => _parse(index, episode.url),
+                ),
+              if (parsed != null && parsed.isNotEmpty)
+                _action('复制直链', () => _copy(parsed, '解析直链已复制')),
+              if (webUrl.isNotEmpty)
+                _action('复制网页播放地址', () => _copy(webUrl, '网页播放地址已复制')),
+            ],
+          ),
+          if (parsed != null) ...[
+            const SizedBox(height: 6),
+            SelectableText(
+              parsed.isEmpty ? '解析失败：未获取到可播放直链' : parsed,
+              style: TextStyle(
+                color: parsed.isEmpty ? Colors.redAccent : GlassTheme.accent,
+                fontSize: 11,
+                height: 1.4,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _action(String label, VoidCallback? onTap) {
+    return TextButton(
+      onPressed: onTap,
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        minimumSize: const Size(0, 28),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        foregroundColor: GlassTheme.accent,
+      ),
+      child: Text(label, style: const TextStyle(fontSize: 11)),
+    );
   }
 }

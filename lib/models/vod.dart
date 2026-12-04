@@ -15,6 +15,7 @@ class VodInfo {
   final String vodDirector;
   final String vodScore;
   final String vodContent;
+  final String vodTime;
   final String vodPlayFrom;
   final String vodPlayUrl;
   final String vodDownFrom;
@@ -34,6 +35,7 @@ class VodInfo {
     this.vodDirector = '',
     this.vodScore = '',
     this.vodContent = '',
+    this.vodTime = '',
     this.vodPlayFrom = '',
     this.vodPlayUrl = '',
     this.vodDownFrom = '',
@@ -54,6 +56,7 @@ class VodInfo {
         vodDirector: json['vod_director']?.toString() ?? '',
         vodScore: json['vod_score']?.toString() ?? '',
         vodContent: json['vod_content']?.toString() ?? '',
+        vodTime: json['vod_time']?.toString() ?? '',
         vodPlayFrom: json['vod_play_from']?.toString() ?? '',
         vodPlayUrl: json['vod_play_url']?.toString() ?? '',
         vodDownFrom: json['vod_down_from']?.toString() ?? '',

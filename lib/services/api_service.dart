@@ -74,10 +74,17 @@ class ApiService {
     int? typeId,
     int page = 1,
     String? wd,
+    int? year,
+    bool sortByTime = false,
   }) async {
     final params = <String, dynamic>{'ac': 'detail', 'page': page};
     if (typeId != null && typeId > 0) params['t'] = typeId;
     if (wd != null && wd.isNotEmpty) params['wd'] = wd;
+    if (year != null && year > 0) params['year'] = year;
+    if (sortByTime) {
+      params['by'] = 'vod_time';
+      params['order'] = 'desc';
+    }
     try {
       final res = await _dio.get(currentApi, queryParameters: params);
       final data = _asMap(res.data);

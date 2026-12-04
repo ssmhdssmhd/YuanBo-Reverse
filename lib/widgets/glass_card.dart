@@ -47,6 +47,12 @@ class VodCard extends StatelessWidget {
 
   const VodCard({super.key, required this.vod, this.onTap});
 
+  /// 从 `2026-12-05 00:49:46` 提取 `12-05`，便于卡片内展示更新时间
+  static String _shortTime(String raw) {
+    final m = RegExp(r'(\d{4})-(\d{2})-(\d{2})').firstMatch(raw);
+    return m == null ? raw : '${m.group(2)}-${m.group(3)}';
+  }
+
   @override
   Widget build(BuildContext context) {
     return GlassCard(
@@ -96,16 +102,32 @@ class VodCard extends StatelessWidget {
                   ),
             ),
           ),
-          if (vod.vodRemarks.isNotEmpty)
+          if (vod.vodRemarks.isNotEmpty || vod.vodTime.isNotEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              child: Text(
-                vod.vodRemarks,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: GlassTheme.accent,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      vod.vodRemarks,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: GlassTheme.accent,
+                          ),
                     ),
+                  ),
+                  if (vod.vodTime.isNotEmpty) ...[
+                    const SizedBox(width: 4),
+                    Text(
+                      _shortTime(vod.vodTime),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: GlassTheme.textMuted,
+                            fontSize: 10,
+                          ),
+                    ),
+                  ],
+                ],
               ),
             ),
         ],

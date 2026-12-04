@@ -38,6 +38,17 @@ class HomeController extends GetxController {
   final syncing = false.obs;
   final lastSync = ''.obs;
 
+  /// 年份筛选：0 = 全部年份
+  final currentYear = 0.obs;
+
+  /// 是否按更新时间（最近更新）排序
+  final sortByUpdate = false.obs;
+
+  /// 年份选项：当年及往前 6 年
+  final List<int> yearOptions = [
+    for (var y = DateTime.now().year; y >= DateTime.now().year - 6; y--) y,
+  ];
+
   /// 首页搜索入口显示开关（设置项，默认开启）
   final showSearch = true.obs;
 
@@ -78,6 +89,8 @@ class HomeController extends GetxController {
     currentSource.value = s;
     api.setSource(s);
     currentType.value = 0;
+    currentYear.value = 0;
+    sortByUpdate.value = false;
     page.value = 1;
     hasMore.value = true;
     vodList.clear();
@@ -150,9 +163,16 @@ class HomeController extends GetxController {
       typeId: currentType.value > 0 ? currentType.value : null,
       page: page.value,
       wd: searchKey.value.isEmpty ? null : searchKey.value,
+      year: currentYear.value > 0 ? currentYear.value : null,
+      sortByTime: sortByUpdate.value,
     );
     if (res.success && res.data != null) {
-      vodList.addAll(res.data!);
+      final items = res.data!;
+      if (sortByUpdate.value) {
+        // 服务端已按 vod_time 倒序；再按页内时间兜底排序，避免个别源忽略排序参数
+        items.sort((a, b) => b.vodTime.compareTo(a.vodTime));
+      }
+      vodList.addAll(items);
       page.value++;
       if ((res.pageCount ?? 1) < page.value) hasMore.value = false;
     } else {
@@ -163,6 +183,25 @@ class HomeController extends GetxController {
 
   void selectType(int typeId) {
     currentType.value = typeId;
+    page.value = 1;
+    hasMore.value = true;
+    vodList.clear();
+    loadMore();
+  }
+
+  /// 切换年份筛选（0 表示全部年份）
+  void selectYear(int year) {
+    if (currentYear.value == year) return;
+    currentYear.value = year;
+    page.value = 1;
+    hasMore.value = true;
+    vodList.clear();
+    loadMore();
+  }
+
+  /// 切换「最近更新」排序
+  void toggleSortByUpdate() {
+    sortByUpdate.value = !sortByUpdate.value;
     page.value = 1;
     hasMore.value = true;
     vodList.clear();
@@ -192,6 +231,7 @@ class HomePage extends StatelessWidget {
             children: [
               _buildAppBar(context, c),
               _buildCategoryTabs(c),
+              _buildYearFilter(c),
               Expanded(child: _buildGrid(c)),
             ],
           ),
@@ -390,6 +430,81 @@ class HomePage extends StatelessWidget {
           },
         );
       }),
+    );
+  }
+
+  /// 年份筛选 + 更新时间排序（位于「全部」分类下方）
+  Widget _buildYearFilter(HomeController c) {
+    return SizedBox(
+      height: 40,
+      child: Obx(() {
+        return Row(
+          children: [
+            Expanded(
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.only(left: 12),
+                children: [
+                  _yearChip(c, 0, '全部年份'),
+                  for (final y in c.yearOptions) _yearChip(c, y, '$y'),
+                ],
+              ),
+            ),
+            const SizedBox(width: 4),
+            TextButton.icon(
+              onPressed: c.toggleSortByUpdate,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              icon: Icon(
+                c.sortByUpdate.value ? Icons.schedule : Icons.sort,
+                size: 15,
+                color: c.sortByUpdate.value
+                    ? GlassTheme.accent
+                    : GlassTheme.textMuted,
+              ),
+              label: Text(
+                c.sortByUpdate.value ? '最近更新' : '默认排序',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: c.sortByUpdate.value
+                      ? GlassTheme.accent
+                      : GlassTheme.textMuted,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+          ],
+        );
+      }),
+    );
+  }
+
+  Widget _yearChip(HomeController c, int year, String label) {
+    final selected = c.currentYear.value == year;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 3),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: (_) => c.selectYear(year),
+        visualDensity: VisualDensity.compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        backgroundColor: GlassTheme.glassFill,
+        selectedColor: GlassTheme.primary,
+        labelStyle: TextStyle(
+          color: selected ? Colors.white : GlassTheme.textSecondary,
+          fontSize: 12,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: selected ? GlassTheme.primary : GlassTheme.glassBorder,
+          ),
+        ),
+      ),
     );
   }
 
