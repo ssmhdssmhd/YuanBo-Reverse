@@ -185,6 +185,8 @@ class _PlayerPageState extends State<PlayerPage> {
     _introSeconds = await SettingsService.getIntroSeconds();
     _skipOutro = await SettingsService.getSkipOutro();
     _outroSeconds = await SettingsService.getOutroSeconds();
+    // 触发设置加载，确保 iqym3u8 专用播放器配置已就绪
+    await SettingsService.getIqyParseUrl();
     final pip = await SettingsService.getPipEnabled();
     await SystemLevelService.setPipEnabled(pip);
     await SystemLevelService.setPlaying(true);

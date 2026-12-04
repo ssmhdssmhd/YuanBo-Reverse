@@ -219,6 +219,9 @@ class SettingsService {
     return _iqyParseUrl;
   }
 
+  /// 同步读取专用解析接口（需先触发过一次加载）
+  static String get iqyParseUrl => _iqyParseUrl;
+
   static Future<void> setIqyParseUrl(String value) async {
     _iqyParseUrl = value.trim();
     _loaded = true;
