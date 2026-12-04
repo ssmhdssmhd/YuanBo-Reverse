@@ -126,9 +126,13 @@ class AppConstants {
     ];
   }
 
+  /// 播放 / 解析统一使用的移动端浏览器 UA，避免部分 CDN 因 UA 拒绝 m3u8
+  static const String mobileUserAgent =
+      'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
+
   /// 直链媒体地址（含常见流媒体 / 视频文件后缀）
-  static final RegExp mediaUrlPattern = RegExp(
-    r'\.(m3u8|m3u|mp4|m4s|m4v|flv|mkv|avi|ts|mov|webm|wmv|mpg|mpeg|3gp|f4v|m4a|mp3|aac)(\?|#|$)',
+  static final RegExp mediaUrlPattern = RegExp(    r'\.(m3u8|m3u|mp4|m4s|m4v|flv|mkv|avi|ts|mov|webm|wmv|mpg|mpeg|3gp|f4v|m4a|mp3|aac)(\?|#|$)',
     caseSensitive: false,
   );
 

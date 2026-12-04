@@ -43,6 +43,11 @@ class SettingsService {
 
   /// 画面铺满（裁边），默认保持原始比例
   static bool _videoFill = false;
+
+  /// iqym3u8 专用播放器：按播放器编码匹配，独立配置解析接口
+  static bool _iqyEnabled = true;
+  static String _iqyCode = 'iqym3u8';
+  static String _iqyParseUrl = 'https://www.iqiyizyjx.com/?url=';
   static bool _loaded = false;
 
   /// 已缓存的播放器样式（启动页预加载后可同步读取）
@@ -187,6 +192,48 @@ class SettingsService {
     await _save();
   }
 
+  static Future<bool> getIqyEnabled() async {
+    if (!_loaded) await _load();
+    return _iqyEnabled;
+  }
+
+  static Future<void> setIqyEnabled(bool value) async {
+    _iqyEnabled = value;
+    _loaded = true;
+    await _save();
+  }
+
+  static Future<String> getIqyCode() async {
+    if (!_loaded) await _load();
+    return _iqyCode;
+  }
+
+  static Future<void> setIqyCode(String value) async {
+    _iqyCode = value.trim().isEmpty ? 'iqym3u8' : value.trim();
+    _loaded = true;
+    await _save();
+  }
+
+  static Future<String> getIqyParseUrl() async {
+    if (!_loaded) await _load();
+    return _iqyParseUrl;
+  }
+
+  static Future<void> setIqyParseUrl(String value) async {
+    _iqyParseUrl = value.trim();
+    _loaded = true;
+    await _save();
+  }
+
+  /// 当前线路的播放器编码是否命中 iqym3u8 专用播放器
+  static bool isIqyLineCode(String code) {
+    if (!_iqyEnabled) return false;
+    final target = _iqyCode.trim().toLowerCase();
+    final value = code.trim().toLowerCase();
+    if (target.isEmpty || value.isEmpty) return false;
+    return value == target || value.contains(target);
+  }
+
   static Future<void> _load() async {
     try {
       final file = await _file();
@@ -233,6 +280,15 @@ class SettingsService {
           if (data['videoFill'] is bool) {
             _videoFill = data['videoFill'] as bool;
           }
+          if (data['iqyEnabled'] is bool) {
+            _iqyEnabled = data['iqyEnabled'] as bool;
+          }
+          if (data['iqyCode'] is String && (data['iqyCode'] as String).trim().isNotEmpty) {
+            _iqyCode = (data['iqyCode'] as String).trim();
+          }
+          if (data['iqyParseUrl'] is String) {
+            _iqyParseUrl = (data['iqyParseUrl'] as String).trim();
+          }
         }
       }
     } catch (_) {}
@@ -255,6 +311,9 @@ class SettingsService {
         'skipOutro': _skipOutro,
         'outroSeconds': _outroSeconds,
         'videoFill': _videoFill,
+        'iqyEnabled': _iqyEnabled,
+        'iqyCode': _iqyCode,
+        'iqyParseUrl': _iqyParseUrl,
       }));
     } catch (_) {}
   }

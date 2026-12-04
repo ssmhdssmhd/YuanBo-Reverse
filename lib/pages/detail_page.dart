@@ -279,6 +279,7 @@ class _DetailPageState extends State<DetailPage> {
                             episode: ep,
                             episodes: line.episodes,
                             lineName: line.name,
+                            lineCode: line.code,
                             vodName: vod.vodName,
                             vodId: vod.vodId,
                             vodPic: vod.vodPic,

@@ -80,6 +80,7 @@ class VodInfo {
       if (episodes.isEmpty) continue;
       raw.add(PlayLine(
         name: name.isEmpty ? '线路${i + 1}' : name,
+        code: name,
         episodes: episodes,
       ));
     }
@@ -125,9 +126,12 @@ class VodInfo {
 /// 单条播放线路
 class PlayLine {
   final String name;
+
+  /// 播放器编码（MacCMS vod_play_from，例如 m3u8 / iqym3u8）
+  final String code;
   final List<PlayEpisode> episodes;
 
-  const PlayLine({required this.name, required this.episodes});
+  const PlayLine({required this.name, this.code = '', required this.episodes});
 }
 
 /// 单集

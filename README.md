@@ -7,7 +7,7 @@
 
 | 项目 | 值 |
 |------|------|
-| 当前版本 | v1.0.55 |
+| 当前版本 | v1.0.56 |
 | 构建时间 | 2026-11-26 |
 | 技术栈 | Flutter + GetX + video_player + media_kit(MPV) + Dio + WebView |
 | 编译方式 | GitHub Actions 云端编译 |
@@ -245,6 +245,12 @@ flutter build apk --release
 - `reverse/analysis/` - API 端点与 Dart 架构分析
 
 ## 版本更新日志
+
+### v1.0.56 (20261204)
+- 设置页新增「iqym3u8 专用播放器」：按播放器编码（`vod_play_from`）匹配，可独立配置编码与解析接口
+- 默认编码 `iqym3u8`、默认解析接口 `https://www.iqiyizyjx.com/?url=`，可在设置中随时修改
+- 播放优先级：命中播放器编码 → 专用解析；未命中或专用解析失败 → 通用 JSON 解析；直链资源直接播放
+- 修复部分 m3u8 无法播放：播放统一携带移动端浏览器 UA，iqym3u8 线路额外携带爱奇艺 Referer
 
 ### v1.0.55 (20261128)
 - 播放加速：启动页即预热 libmpv 内核，首次进入播放页更快出画面

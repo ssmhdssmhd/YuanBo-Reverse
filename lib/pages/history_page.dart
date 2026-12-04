@@ -47,6 +47,7 @@ class _HistoryPageState extends State<HistoryPage> {
           episodes: h.episodes,
           episodeIndex: index,
           lineName: h.lineName,
+          lineCode: h.lineName,
           vodName: h.vodName,
           vodId: h.vodId,
           vodPic: h.vodPic,
