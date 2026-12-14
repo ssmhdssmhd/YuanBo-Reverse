@@ -49,6 +49,9 @@ class PlayerPage extends StatefulWidget {
   /// 续播起播位置（毫秒）
   final int startPositionMs;
 
+  /// 直播频道：不写入观看历史，也不参与资源站换源
+  final bool isLive;
+
   const PlayerPage({
     super.key,
     required this.episode,
@@ -60,6 +63,7 @@ class PlayerPage extends StatefulWidget {
     this.vodPic = '',
     this.source,
     this.startPositionMs = 0,
+    this.isLive = false,
   });
 
   @override
@@ -473,6 +477,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   /// 写入观看历史（资源站 + 影片维度，位置随播放进度更新）
   void _recordHistory() {
+    if (widget.isLive) return;
     final ep = _episode;
     if (ep == null || widget.vodName.isEmpty) return;
     final ctrl = _videoCtrl;
@@ -936,6 +941,10 @@ class _PlayerPageState extends State<PlayerPage> {
 
   /// 切换资源站：按片名在其他源重新搜索并续播当前集
   Future<void> _switchSource() async {
+    if (widget.isLive) {
+      _toast('直播频道无需切换资源站');
+      return;
+    }
     if (_switching) return;
     final c = Get.isRegistered<HomeController>() ? Get.find<HomeController>() : null;
     var sources = c?.sources.toList() ?? <VideoSource>[];

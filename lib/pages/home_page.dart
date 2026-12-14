@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:yuanbo/models/vod.dart';
 import 'package:yuanbo/pages/detail_page.dart';
 import 'package:yuanbo/pages/history_page.dart';
+import 'package:yuanbo/pages/live_page.dart';
 import 'package:yuanbo/pages/player_source_page.dart';
 import 'package:yuanbo/pages/search_page.dart';
 import 'package:yuanbo/pages/settings_page.dart';
@@ -612,6 +613,11 @@ class HomePage extends StatelessWidget {
                       () {
                     Get.back();
                     Get.to(() => const PlayerSourcePage());
+                  }),
+                  _drawerItem(Icons.live_tv_rounded, '电视直播',
+                      const Color(0xFFFF6B6B), () {
+                    Get.back();
+                    Get.to(() => const LivePage());
                   }),
                   _drawerItem(
                       Icons.folder_copy_rounded, '视频源管理', const Color(0xFF7CE7B0),
