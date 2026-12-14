@@ -16,15 +16,12 @@ import 'package:video_player/video_player.dart' show VideoPlayerValue;
 /// - open 前注入缓存 / 硬解 / 快速解码等 mpv 参数；
 /// - 支持 [prewarm]：首页空闲时提前初始化内核。
 class MpvPlayerAdapter extends ChangeNotifier {
-  MpvPlayerAdapter(this.url, {this.isLive = false}) {
+  MpvPlayerAdapter(this.url) {
     _ensureShared();
     player = _sharedPlayer!;
     videoController = _sharedController!;
     _mySeq = ++_seq;
   }
-
-  /// 直播流：放宽网络超时与探测时间，避免慢网下 HLS 分片超时导致黑屏
-  final bool isLive;
 
   /// 换集时旧适配器先 dispose、新适配器紧接着 open，
   /// 用递增序号判断是否已有新实例接管，避免 stop 打断新的 open。
@@ -94,9 +91,6 @@ class MpvPlayerAdapter extends ChangeNotifier {
       'demuxer-max-back-bytes': '16MiB',
       // 在线视频常见兼容（不伪造 referrer，避免部分资源站校验失败变慢）
       'tls-verify': 'no',
-      // 部分直播 CDN 会拒绝 libmpv 默认 UA，统一使用移动浏览器 UA
-      'user-agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 '
-          '(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36',
     };
     final platform = p.platform;
     if (platform is NativePlayer) {
@@ -173,39 +167,12 @@ class MpvPlayerAdapter extends ChangeNotifier {
     }));
     // 直接起播（play: true），不等 open 完成才渲染 UI；
     // 画面尺寸 / 时长流到达后即视为初始化完成
-    _applyMediaProperties();
     _applyStart();
     unawaited(player.open(Media(url), play: true).catchError((Object e) {
       _error = e.toString();
       _initialized = true;
       notifyListeners();
     }));
-  }
-
-  /// 按媒体类型覆盖参数：直播放宽超时与探测，点播保持快速起播
-  void _applyMediaProperties() {
-    try {
-      final platform = player.platform;
-      if (platform is! NativePlayer) return;
-      final props = isLive
-          ? <String, String>{
-              'network-timeout': '30',
-              'demuxer-lavf-analyzeduration': '2',
-              'demuxer-lavf-probesize': '2000000',
-              'force-seekable': 'no',
-              'cache-secs': '20',
-            }
-          : <String, String>{
-              'network-timeout': '8',
-              'demuxer-lavf-analyzeduration': '0.5',
-              'demuxer-lavf-probesize': '500000',
-              'force-seekable': 'yes',
-              'cache-secs': '10',
-            };
-      for (final e in props.entries) {
-        platform.setProperty(e.key, e.value);
-      }
-    } catch (_) {}
   }
 
   void _applyStart() {
