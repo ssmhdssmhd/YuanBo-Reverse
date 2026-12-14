@@ -562,7 +562,7 @@ class HomePage extends StatelessWidget {
 
   Widget _buildDrawer(BuildContext context, HomeController c) {
     return Drawer(
-      width: 302,
+      width: 282,
       elevation: 0,
       backgroundColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
@@ -664,27 +664,27 @@ class HomePage extends StatelessWidget {
                   }),
                   const Spacer(),
                   Obx(() => Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+                        padding: const EdgeInsets.fromLTRB(12, 6, 14, 14),
                         child: GlassContainer(
-                          borderRadius: 18,
+                          borderRadius: 16,
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 12),
+                              horizontal: 12, vertical: 10),
                           child: Row(
                             children: [
                               Container(
-                                width: 8,
-                                height: 8,
+                                width: 7,
+                                height: 7,
                                 decoration: const BoxDecoration(
                                   color: GlassTheme.accent,
                                   shape: BoxShape.circle,
                                   boxShadow: [
                                     BoxShadow(
                                         color: GlassTheme.accent,
-                                        blurRadius: 8),
+                                        blurRadius: 7),
                                   ],
                                 ),
                               ),
-                              const SizedBox(width: 10),
+                              const SizedBox(width: 8),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment:
@@ -693,7 +693,7 @@ class HomePage extends StatelessWidget {
                                     const Text('当前资源站',
                                         style: TextStyle(
                                             color: GlassTheme.textMuted,
-                                            fontSize: 10)),
+                                            fontSize: 9)),
                                     const SizedBox(height: 2),
                                     Text(
                                       c.currentSource.value.name,
@@ -701,14 +701,14 @@ class HomePage extends StatelessWidget {
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                           color: Colors.white,
-                                          fontSize: 13,
+                                          fontSize: 12,
                                           fontWeight: FontWeight.w600),
                                     ),
                                   ],
                                 ),
                               ),
                               const Icon(Icons.bolt_rounded,
-                                  color: GlassTheme.accent, size: 18),
+                                  color: GlassTheme.accent, size: 16),
                             ],
                           ),
                         ),
@@ -724,14 +724,14 @@ class HomePage extends StatelessWidget {
 
   Widget _drawerHeader() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 26, 20, 12),
+      padding: const EdgeInsets.fromLTRB(18, 22, 18, 8),
       child: Row(
         children: [
           Container(
-            width: 52,
-            height: 52,
+            width: 46,
+            height: 46,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(17),
+              borderRadius: BorderRadius.circular(15),
               gradient: const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
@@ -739,15 +739,15 @@ class HomePage extends StatelessWidget {
               ),
               boxShadow: [
                 BoxShadow(
-                    color: GlassTheme.primary.withValues(alpha: 0.45),
-                    blurRadius: 18,
-                    offset: const Offset(0, 8)),
+                    color: GlassTheme.primary.withValues(alpha: 0.40),
+                    blurRadius: 14,
+                    offset: const Offset(0, 6)),
               ],
             ),
             child: const Icon(Icons.play_arrow_rounded,
-                color: Colors.white, size: 30),
+                color: Colors.white, size: 26),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -756,18 +756,18 @@ class HomePage extends StatelessWidget {
                   AppConstants.appName,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 20,
+                    fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    letterSpacing: 1.5,
+                    letterSpacing: 1.2,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 Text(
                   '液态玻璃 · 多源聚合播放',
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.55),
-                    fontSize: 11,
-                    letterSpacing: 0.5,
+                    fontSize: 10.5,
+                    letterSpacing: 0.3,
                   ),
                 ),
               ],
@@ -780,14 +780,14 @@ class HomePage extends StatelessWidget {
 
   Widget _drawerSectionTitle(String title) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(26, 10, 20, 6),
+      padding: const EdgeInsets.fromLTRB(22, 8, 18, 4),
       child: Text(
         title,
         style: TextStyle(
           color: Colors.white.withValues(alpha: 0.38),
-          fontSize: 10,
+          fontSize: 9,
           fontWeight: FontWeight.w600,
-          letterSpacing: 2,
+          letterSpacing: 1.5,
         ),
       ),
     );
@@ -797,21 +797,21 @@ class HomePage extends StatelessWidget {
       VoidCallback? onTap, {int badge = 0, Widget? trailing}) {
     final enabled = onTap != null;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(13),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6.5),
             child: Row(
               children: [
                 Container(
-                  width: 37,
-                  height: 37,
+                  width: 32,
+                  height: 32,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                     gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
@@ -825,16 +825,16 @@ class HomePage extends StatelessWidget {
                     ),
                   ),
                   child: Icon(icon,
-                      size: 19,
+                      size: 17,
                       color: enabled ? tint : GlassTheme.textMuted),
                 ),
-                const SizedBox(width: 13),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     label,
                     style: TextStyle(
                       color: enabled ? Colors.white : GlassTheme.textMuted,
-                      fontSize: 14.5,
+                      fontSize: 13.5,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -842,19 +842,19 @@ class HomePage extends StatelessWidget {
                 if (badge > 0)
                   Container(
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                    margin: const EdgeInsets.only(right: 6),
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                    margin: const EdgeInsets.only(right: 4),
                     decoration: BoxDecoration(
                       color: GlassTheme.accent.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(9),
                     ),
                     child: Text('$badge',
                         style: const TextStyle(
-                            color: GlassTheme.accent, fontSize: 10)),
+                            color: GlassTheme.accent, fontSize: 9)),
                   ),
                 trailing ??
                     Icon(Icons.chevron_right_rounded,
-                        size: 18, color: Colors.white.withValues(alpha: 0.22)),
+                        size: 16, color: Colors.white.withValues(alpha: 0.22)),
               ],
             ),
           ),
