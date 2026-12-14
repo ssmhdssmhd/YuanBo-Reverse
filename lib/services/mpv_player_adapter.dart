@@ -136,13 +136,8 @@ class MpvPlayerAdapter extends ChangeNotifier {
   SubtitleTrack get currentSubtitleTrack => player.state.track.subtitle;
 
   Future<void> initialize() async {
-    // 进度通知节流到 5Hz：直播/高码率时不因频繁重建 UI 影响画面流畅度
-    var lastNotify = 0;
     _subs.add(player.stream.position.listen((v) {
       _position = v;
-      final now = DateTime.now().millisecondsSinceEpoch;
-      if (now - lastNotify < 200) return;
-      lastNotify = now;
       notifyListeners();
     }));
     _subs.add(player.stream.duration.listen((v) {
@@ -198,19 +193,7 @@ class MpvPlayerAdapter extends ChangeNotifier {
               'demuxer-lavf-analyzeduration': '2',
               'demuxer-lavf-probesize': '2000000',
               'force-seekable': 'no',
-              // 直播加大缓冲，减少反复缓冲导致的卡顿
-              'cache-secs': '30',
-              'demuxer-readahead-secs': '15',
-              'demuxer-max-bytes': '64MiB',
-              'demuxer-max-back-bytes': '16MiB',
-              // 起播先填一小段缓存，避免刚出画面就卡住
-              'cache-pause-initial': 'yes',
-              'cache-pause-wait': '2',
-              // 音画同步以音频为基准，减少低端设备掉帧
-              'video-sync': 'audio',
-              // 网络抖动时让 FFmpeg 自动重连直播流
-              'stream-lavf-o':
-                  'reconnect=1,reconnect_streamed=1,reconnect_delay_max=5',
+              'cache-secs': '20',
             }
           : <String, String>{
               'network-timeout': '8',
@@ -218,11 +201,6 @@ class MpvPlayerAdapter extends ChangeNotifier {
               'demuxer-lavf-probesize': '500000',
               'force-seekable': 'yes',
               'cache-secs': '10',
-              'demuxer-readahead-secs': '6',
-              'demuxer-max-bytes': '32MiB',
-              'demuxer-max-back-bytes': '16MiB',
-              'cache-pause-initial': 'no',
-              'video-sync': 'audio',
             };
       for (final e in props.entries) {
         platform.setProperty(e.key, e.value);
