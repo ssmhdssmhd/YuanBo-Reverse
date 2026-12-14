@@ -36,8 +36,7 @@ jobs:
       - name: Configure pub mirror
         run: |
           flutter config --no-analytics
-          echo "PUB_HOSTED_URL=https://pub.flutter-io.cn" >> $GITHUB_ENV
-          echo "FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn" >> $GITHUB_ENV
+          # GitHub Runner 直连官方源更稳定；国内镜像故障会阻断构建，故不再强制切换
 
       - name: Install dependencies
         run: flutter pub get
