@@ -306,7 +306,7 @@ class _PlayerPageState extends State<PlayerPage> {
       dynamic ctrl;
       if (_style == SettingsService.playerV4) {
         // 播放器 4：libmpv 内核（共享 Player，换集近乎秒开）
-        final mpv = MpvPlayerAdapter(target);
+        final mpv = MpvPlayerAdapter(target, isLive: widget.isLive);
         mpv.startAt(resumeMs);
         await mpv.initialize();
         ctrl = mpv;

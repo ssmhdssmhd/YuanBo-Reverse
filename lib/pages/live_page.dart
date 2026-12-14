@@ -5,6 +5,7 @@ import 'package:yuanbo/models/vod.dart';
 import 'package:yuanbo/pages/player_page.dart';
 import 'package:yuanbo/services/live_service.dart';
 import 'package:yuanbo/theme/glass_theme.dart';
+import 'package:yuanbo/utils/constants.dart';
 import 'package:yuanbo/widgets/glass_card.dart';
 
 /// 电视直播：合并多个 GitHub 开源直播源，播放前自动挑选当前网络可用线路
@@ -101,6 +102,7 @@ class _LivePageState extends State<LivePage> {
           lineName: '电视直播',
           vodName: channel.name,
           vodPic: channel.logo,
+          source: const VideoSource(name: '电视直播', api: 'live://tv'),
           isLive: true,
           episodeIndex: index < 0 ? 0 : index,
         ));
