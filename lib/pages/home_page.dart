@@ -6,7 +6,6 @@ import 'package:share_plus/share_plus.dart';
 import 'package:yuanbo/models/vod.dart';
 import 'package:yuanbo/pages/detail_page.dart';
 import 'package:yuanbo/pages/history_page.dart';
-import 'package:yuanbo/pages/live_page.dart';
 import 'package:yuanbo/pages/player_source_page.dart';
 import 'package:yuanbo/pages/search_page.dart';
 import 'package:yuanbo/pages/settings_page.dart';
@@ -562,7 +561,7 @@ class HomePage extends StatelessWidget {
 
   Widget _buildDrawer(BuildContext context, HomeController c) {
     return Drawer(
-      width: 282,
+      width: 272,
       elevation: 0,
       backgroundColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
@@ -614,11 +613,6 @@ class HomePage extends StatelessWidget {
                     Get.back();
                     Get.to(() => const PlayerSourcePage());
                   }),
-                  _drawerItem(Icons.live_tv_rounded, '电视直播',
-                      const Color(0xFFFF6B6B), () {
-                    Get.back();
-                    Get.to(() => const LivePage());
-                  }),
                   _drawerItem(
                       Icons.folder_copy_rounded, '视频源管理', const Color(0xFF7CE7B0),
                       () {
@@ -664,27 +658,27 @@ class HomePage extends StatelessWidget {
                   }),
                   const Spacer(),
                   Obx(() => Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 6, 14, 14),
+                        padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
                         child: GlassContainer(
                           borderRadius: 16,
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 10),
+                              horizontal: 12, vertical: 9),
                           child: Row(
                             children: [
                               Container(
-                                width: 7,
-                                height: 7,
+                                width: 8,
+                                height: 8,
                                 decoration: const BoxDecoration(
                                   color: GlassTheme.accent,
                                   shape: BoxShape.circle,
                                   boxShadow: [
                                     BoxShadow(
                                         color: GlassTheme.accent,
-                                        blurRadius: 7),
+                                        blurRadius: 8),
                                   ],
                                 ),
                               ),
-                              const SizedBox(width: 8),
+                              const SizedBox(width: 10),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment:
@@ -724,14 +718,14 @@ class HomePage extends StatelessWidget {
 
   Widget _drawerHeader() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 22, 18, 8),
+      padding: const EdgeInsets.fromLTRB(18, 22, 16, 10),
       child: Row(
         children: [
           Container(
-            width: 46,
-            height: 46,
+            width: 42,
+            height: 42,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(15),
+              borderRadius: BorderRadius.circular(14),
               gradient: const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
@@ -739,15 +733,15 @@ class HomePage extends StatelessWidget {
               ),
               boxShadow: [
                 BoxShadow(
-                    color: GlassTheme.primary.withValues(alpha: 0.40),
-                    blurRadius: 14,
-                    offset: const Offset(0, 6)),
+                    color: GlassTheme.primary.withValues(alpha: 0.45),
+                    blurRadius: 18,
+                    offset: const Offset(0, 8)),
               ],
             ),
             child: const Icon(Icons.play_arrow_rounded,
-                color: Colors.white, size: 26),
+                color: Colors.white, size: 25),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 11),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -756,7 +750,7 @@ class HomePage extends StatelessWidget {
                   AppConstants.appName,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 18,
+                    fontSize: 17,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 1.2,
                   ),
@@ -766,8 +760,8 @@ class HomePage extends StatelessWidget {
                   '液态玻璃 · 多源聚合播放',
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.55),
-                    fontSize: 10.5,
-                    letterSpacing: 0.3,
+                    fontSize: 10,
+                    letterSpacing: 0.4,
                   ),
                 ),
               ],
@@ -780,14 +774,14 @@ class HomePage extends StatelessWidget {
 
   Widget _drawerSectionTitle(String title) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 8, 18, 4),
+      padding: const EdgeInsets.fromLTRB(22, 8, 16, 4),
       child: Text(
         title,
         style: TextStyle(
           color: Colors.white.withValues(alpha: 0.38),
           fontSize: 9,
           fontWeight: FontWeight.w600,
-          letterSpacing: 1.5,
+          letterSpacing: 1.6,
         ),
       ),
     );
@@ -797,19 +791,19 @@ class HomePage extends StatelessWidget {
       VoidCallback? onTap, {int badge = 0, Widget? trailing}) {
     final enabled = onTap != null;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1.5),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(13),
+          borderRadius: BorderRadius.circular(14),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6.5),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
             child: Row(
               children: [
                 Container(
-                  width: 32,
-                  height: 32,
+                  width: 31,
+                  height: 31,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(10),
                     gradient: LinearGradient(
@@ -825,16 +819,16 @@ class HomePage extends StatelessWidget {
                     ),
                   ),
                   child: Icon(icon,
-                      size: 17,
+                      size: 16,
                       color: enabled ? tint : GlassTheme.textMuted),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 11),
                 Expanded(
                   child: Text(
                     label,
                     style: TextStyle(
                       color: enabled ? Colors.white : GlassTheme.textMuted,
-                      fontSize: 13.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -842,15 +836,15 @@ class HomePage extends StatelessWidget {
                 if (badge > 0)
                   Container(
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                    margin: const EdgeInsets.only(right: 4),
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    margin: const EdgeInsets.only(right: 6),
                     decoration: BoxDecoration(
                       color: GlassTheme.accent.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text('$badge',
                         style: const TextStyle(
-                            color: GlassTheme.accent, fontSize: 9)),
+                            color: GlassTheme.accent, fontSize: 10)),
                   ),
                 trailing ??
                     Icon(Icons.chevron_right_rounded,
