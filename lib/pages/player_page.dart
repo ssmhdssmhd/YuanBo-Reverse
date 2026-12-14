@@ -97,6 +97,7 @@ class _PlayerPageState extends State<PlayerPage> {
   /// 观看历史：续播位置是否已应用 / 上次写入时间
   bool _resumeApplied = false;
   int _lastHistorySave = 0;
+  int _lastTickBuild = 0;
 
   // 亮度 / 音量手势（播放器 2）
   double _brightness = -1;
@@ -398,7 +399,11 @@ class _PlayerPageState extends State<PlayerPage> {
       _recordHistory();
     }
     _maybeAutoSkip();
-    setState(() {});
+    // 直播页把进度刷新节流到 5Hz，避免高频重建拖慢画面
+    if (!widget.isLive || now - _lastTickBuild >= 200) {
+      _lastTickBuild = now;
+      setState(() {});
+    }
   }
 
   /// 自动跳过片头 / 片尾（仅在时长足够、配置合理时生效）
