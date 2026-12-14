@@ -7,7 +7,7 @@ import 'package:yuanbo/services/live_service.dart';
 import 'package:yuanbo/theme/glass_theme.dart';
 import 'package:yuanbo/widgets/glass_card.dart';
 
-/// 电视直播：频道来自 GitHub 开源直播源，支持切换线路与分组筛选
+/// 电视直播：合并多个 GitHub 开源直播源，播放前自动挑选当前网络可用线路
 class LivePage extends StatefulWidget {
   const LivePage({super.key});
 
@@ -16,12 +16,12 @@ class LivePage extends StatefulWidget {
 }
 
 class _LivePageState extends State<LivePage> {
-  LiveSource _source = LiveService.currentSource;
   List<LiveChannel> _channels = [];
   bool _loading = true;
   bool _refreshing = false;
   String? _error;
   String _group = '全部';
+  String? _openingName;
 
   @override
   void initState() {
@@ -30,7 +30,7 @@ class _LivePageState extends State<LivePage> {
   }
 
   Future<void> _load({bool force = false}) async {
-    final cached = await LiveService.cached(_source);
+    final cached = await LiveService.cachedAll();
     if (!mounted) return;
     if (cached.isNotEmpty) {
       setState(() {
@@ -43,7 +43,7 @@ class _LivePageState extends State<LivePage> {
       _error = null;
       if (_channels.isEmpty) _loading = true;
     });
-    final list = await LiveService.fetch(_source);
+    final list = await LiveService.loadAll();
     if (!mounted) return;
     setState(() {
       _refreshing = false;
@@ -82,74 +82,23 @@ class _LivePageState extends State<LivePage> {
     return _channels.where((e) => _groupOf(e.group) == _group).toList();
   }
 
-  Future<void> _pickSource() async {
-    final selected = await showModalBottomSheet<LiveSource>(
-      context: context,
-      backgroundColor: const Color(0xFF1E1B3A),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Row(
-                children: [
-                  Text('切换直播源',
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold)),
-                ],
-              ),
-            ),
-            ...LiveService.sources.map((s) {
-              final current = s.key == _source.key;
-              return ListTile(
-                leading: Icon(
-                  current ? Icons.radio_button_checked : Icons.live_tv,
-                  color: current ? GlassTheme.accent : GlassTheme.textMuted,
-                ),
-                title: Text(s.name,
-                    style: const TextStyle(color: Colors.white, fontSize: 14)),
-                subtitle: Text(s.description,
-                    style: const TextStyle(
-                        color: GlassTheme.textMuted, fontSize: 11)),
-                trailing: current
-                    ? const Text('使用中',
-                        style:
-                            TextStyle(color: GlassTheme.accent, fontSize: 11))
-                    : null,
-                onTap: () => Navigator.of(ctx).pop(s),
-              );
-            }),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
-    if (selected == null || selected.key == _source.key) return;
-    LiveService.setSource(selected);
-    setState(() {
-      _source = selected;
-      _channels = [];
-      _group = '全部';
-      _loading = true;
-      _error = null;
-    });
-    await _load();
-  }
-
-  void _play(LiveChannel channel) {
+  Future<void> _play(LiveChannel channel) async {
+    if (_openingName != null) return;
+    setState(() => _openingName = channel.name);
+    final url = await LiveService.pickPlayable(channel);
+    if (!mounted) return;
+    setState(() => _openingName = null);
+    if (url == null) {
+      _toast('「${channel.name}」当前线路暂不可用，请稍后刷新或换台');
+      return;
+    }
     final list = _visible;
-    final index = list.indexWhere((e) => e.url == channel.url);
+    final index = list.indexWhere((e) => e.name == channel.name);
     Get.to(() => PlayerPage(
-          episode: PlayEpisode(name: channel.name, url: channel.url),
+          episode: PlayEpisode(name: channel.name, url: url),
           episodes:
               list.map((e) => PlayEpisode(name: e.name, url: e.url)).toList(),
-          lineName: _source.name,
+          lineName: '电视直播',
           vodName: channel.name,
           vodPic: channel.logo,
           isLive: true,
@@ -180,11 +129,6 @@ class _LivePageState extends State<LivePage> {
             onPressed: _refreshing ? null : () => _load(force: true),
             icon: const Icon(Icons.refresh),
           ),
-          IconButton(
-            tooltip: '切换直播源',
-            onPressed: _pickSource,
-            icon: const Icon(Icons.swap_horiz),
-          ),
         ],
       ),
       body: Container(
@@ -214,14 +158,13 @@ class _LivePageState extends State<LivePage> {
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: GlassTheme.glassBorder),
             ),
-            child: Row(
+            child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.live_tv,
-                    size: 14, color: GlassTheme.accent),
-                const SizedBox(width: 6),
-                Text(_source.name,
-                    style: const TextStyle(
+                Icon(Icons.bolt_rounded, size: 14, color: GlassTheme.accent),
+                SizedBox(width: 6),
+                Text('自动线路 · 国内优先',
+                    style: TextStyle(
                         color: GlassTheme.accent, fontSize: 12)),
               ],
             ),
@@ -229,8 +172,7 @@ class _LivePageState extends State<LivePage> {
           const Spacer(),
           Text(
             _channels.isEmpty ? '' : '${_channels.length} 个频道',
-            style:
-                const TextStyle(color: GlassTheme.textMuted, fontSize: 11),
+            style: const TextStyle(color: GlassTheme.textMuted, fontSize: 11),
           ),
         ],
       ),
@@ -300,10 +242,6 @@ class _LivePageState extends State<LivePage> {
               icon: const Icon(Icons.refresh),
               label: const Text('重试'),
             ),
-            TextButton(
-              onPressed: _pickSource,
-              child: const Text('切换直播源'),
-            ),
           ],
         ),
       );
@@ -322,7 +260,7 @@ class _LivePageState extends State<LivePage> {
         padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 3,
-          childAspectRatio: 0.92,
+          childAspectRatio: 0.86,
           crossAxisSpacing: 10,
           mainAxisSpacing: 10,
         ),
@@ -333,26 +271,84 @@ class _LivePageState extends State<LivePage> {
   }
 
   Widget _buildChannelCard(LiveChannel channel) {
+    final opening = _openingName == channel.name;
+    final tint = _tint(channel.name);
     return GlassCard(
-      onTap: () => _play(channel),
+      onTap: opening ? null : () => _play(channel),
       padding: const EdgeInsets.all(8),
       child: Column(
         children: [
           Expanded(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: Container(
-                width: double.infinity,
-                color: Colors.white.withValues(alpha: 0.04),
-                child: channel.logo.isEmpty
-                    ? const Icon(Icons.live_tv,
-                        color: GlassTheme.textMuted, size: 28)
-                    : CachedNetworkImage(
-                        imageUrl: channel.logo,
-                        fit: BoxFit.contain,
-                        errorWidget: (_, _, _) => const Icon(Icons.live_tv,
-                            color: GlassTheme.textMuted, size: 28),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          tint.withValues(alpha: 0.30),
+                          tint.withValues(alpha: 0.08),
+                        ],
                       ),
+                    ),
+                    padding: const EdgeInsets.all(10),
+                    child: channel.logo.isEmpty
+                        ? _logoFallback(channel.name, tint)
+                        : CachedNetworkImage(
+                            imageUrl: channel.logo,
+                            fit: BoxFit.contain,
+                            errorWidget: (_, _, _) =>
+                                _logoFallback(channel.name, tint),
+                          ),
+                  ),
+                  Positioned(
+                    left: 6,
+                    top: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 5, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 4,
+                            height: 4,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFFF5C5C),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          const Text('LIVE',
+                              style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 8,
+                                  fontWeight: FontWeight.w600)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (opening)
+                    Container(
+                      color: Colors.black.withValues(alpha: 0.55),
+                      child: const Center(
+                        child: SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: GlassTheme.accent),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -368,5 +364,48 @@ class _LivePageState extends State<LivePage> {
         ],
       ),
     );
+  }
+
+  Widget _logoFallback(String name, Color tint) {
+    return Center(
+      child: Text(
+        _initial(name),
+        textAlign: TextAlign.center,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: tint.withValues(alpha: 0.95),
+          fontSize: 18,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 0.5,
+        ),
+      ),
+    );
+  }
+
+  /// 无台标时显示简洁预览文字，如 CCTV1、湖南卫视
+  static String _initial(String name) {
+    final cctv = RegExp(r'CCTV[-\s]?(\d+\+?)', caseSensitive: false)
+        .firstMatch(name);
+    if (cctv != null) return 'CCTV${cctv.group(1)}';
+    final clean =
+        name.replaceAll(RegExp(r'[^\u4e00-\u9fa5A-Za-z0-9]'), '');
+    if (clean.isEmpty) return 'TV';
+    if (RegExp(r'^[A-Za-z0-9]').hasMatch(clean)) {
+      return clean.length > 6 ? clean.substring(0, 6) : clean.toUpperCase();
+    }
+    return clean.length > 2 ? clean.substring(0, 2) : clean;
+  }
+
+  static Color _tint(String name) {
+    const colors = [
+      Color(0xFF7C5CFF),
+      Color(0xFF5EF2FF),
+      Color(0xFFFF8A65),
+      Color(0xFF9BE7FF),
+      Color(0xFFFFC46B),
+      Color(0xFF7CE7B0),
+    ];
+    return colors[name.hashCode.abs() % colors.length];
   }
 }
