@@ -83,20 +83,31 @@ class SourceService {
   static Future<List<VideoSource>?> sync() async {
     final remote = await fetchRemote();
     if (remote.isEmpty) return null;
-    await saveLocal(remote);
-    return remote;
+    final merged = _withDefaults(remote);
+    await saveLocal(merged);
+    return merged;
   }
 
   /// 启动时初始化：本地缓存优先，其次仓库，最后内置源
   static Future<List<VideoSource>> initial() async {
     final local = await loadLocal();
-    if (local.isNotEmpty) return local;
+    if (local.isNotEmpty) return _withDefaults(local);
     final remote = await fetchRemote();
     if (remote.isNotEmpty) {
-      await saveLocal(remote);
-      return remote;
+      final merged = _withDefaults(remote);
+      await saveLocal(merged);
+      return merged;
     }
     return [...AppConstants.defaultSources];
+  }
+
+  /// 始终保留内置可用源，避免仓库配置失效时无源可用
+  static List<VideoSource> _withDefaults(List<VideoSource> list) {
+    final result = [...list];
+    for (final source in AppConstants.defaultSources) {
+      if (!result.any((e) => e.api == source.api)) result.add(source);
+    }
+    return result;
   }
 
   static Future<File> _file() async {

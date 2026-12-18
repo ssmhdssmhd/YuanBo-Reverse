@@ -7,7 +7,7 @@
 
 | 项目 | 值 |
 |------|------|
-| 当前版本 | v1.0.81 |
+| 当前版本 | v1.0.82 |
 | 构建时间 | 2026-12-05 |
 | 技术栈 | Flutter + GetX + video_player + media_kit(MPV) + Dio + WebView |
 | 编译方式 | GitHub Actions 云端编译 |
@@ -22,6 +22,7 @@
 - 侧边栏：设置 / 观看历史 / 播放器源 / 视频源管理 / 壁纸精选 / 放松一下 / 分享 App / 检查更新
 - 首页全站搜索：一次搜索所有资源站，每条结果绑定所属源，点击直接进详情播放（可在设置中隐藏入口）
 - 资源自动同步：App 启动 / 检查更新时读取仓库 `zyz.txt`，用户无需手动维护
+- 接口失效自动切换：当前资源站无法访问时，自动并发探测其它源并切换到可用线路，同时给出提示
 - 视频分类浏览、搜索、详情，支持按年份筛选与按更新时间排序（卡片显示更新日期）
 - 详情页「播放参数」：逐集查看来源类型、原始链接、解析直链与网页播放地址，可一键复制用于排查
 - 多线路多剧集在线播放，播放器内可「换源」续播
@@ -50,18 +51,21 @@
 
 基于 MacCMS V10 协议，源列表由仓库根目录 [zyz.txt](zyz.txt) 统一维护，App 自动同步。
 
-内置兜底源：
+内置兜底源（均为实测可用接口，仓库配置失效时仍可播放）：
 
 | 名称 | 接口 |
 |------|------|
-| 西瓜资源 | `https://caiji.xgzyapi.com/api.php/provide/vod/` |
+| 无尽资源 | `https://api.wujinapi.me/api.php/provide/vod/` |
+| 豪华资源 | `https://haohuazy.com/api.php/provide/vod/` |
+| 无水印资源 | `https://api.wsyzy.net/api.php/provide/vod/` |
+| 芒果TV | `https://caiji.mgzyapi.com/api.php/provide/vod/` |
 
 `zyz.txt` 格式（每行一个，`#` 为注释；名称与地址之间支持 `|`、`,`、`;`，也支持一行多个资源站）：
 
 ```
-西瓜资源|https://caiji.xgzyapi.com/api.php/provide/vod/
-天堂资源|https://caiji.dyttzyapi.com/api.php/provide/vod/
-金蟾官方资源|https://zy.jinchanjiexi.net/api.php/provide/vod/
+无尽资源|https://api.wujinapi.me/api.php/provide/vod/
+豪华资源|https://haohuazy.com/api.php/provide/vod/
+无水印资源|https://api.wsyzy.net/api.php/provide/vod/
 ```
 
 修改并提交该文件后，所有用户打开 App 或点击「检查更新 / 同步」即可自动获取最新资源，无需手动添加。
@@ -247,6 +251,13 @@ flutter build apk --release
 - `reverse/analysis/` - API 端点与 Dart 架构分析
 
 ## 版本更新日志
+
+### v1.0.82 (20261219)
+- 修复「西瓜资源」等资源站获取不到内容：相关采集域名已失效，内置源改为实测可用的无尽 / 豪华 / 无水印 / 芒果TV
+- 新增接口失效自动切换：首页加载失败时并发探测其它资源站，自动切换到可用源并提示
+- 首页不再只显示「暂无数据」，改为显示具体原因（超时 / 域名失效 / HTTP 错误）并提供重试入口
+- 接口请求兼容增强：标准浏览器 UA、Referer，兼容 BOM / JSONP、`ac=videolist` 与 `pg` 参数，网络失败自动重试
+- 仓库配置同步时始终保留内置可用源，避免配置失效后无源可用
 
 ### v1.0.81 (20261215)
 - 代码回退到 v1.0.73 基线，恢复该版本的播放与解析逻辑

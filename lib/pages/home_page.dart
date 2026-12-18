@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -37,6 +38,10 @@ class HomeController extends GetxController {
   final searchKey = ''.obs;
   final syncing = false.obs;
   final lastSync = ''.obs;
+
+  /// 首页接口错误（空字符串表示无错误）
+  final loadError = ''.obs;
+  bool _failoverRunning = false;
 
   /// 年份筛选：0 = 全部年份
   final currentYear = 0.obs;
@@ -93,6 +98,7 @@ class HomeController extends GetxController {
     sortByUpdate.value = false;
     page.value = 1;
     hasMore.value = true;
+    loadError.value = '';
     vodList.clear();
     loadClasses();
     loadMore();
@@ -159,6 +165,7 @@ class HomeController extends GetxController {
   Future<void> loadMore() async {
     if (loading.value || !hasMore.value) return;
     loading.value = true;
+    loadError.value = '';
     final res = await api.getVodList(
       typeId: currentType.value > 0 ? currentType.value : null,
       page: page.value,
@@ -177,8 +184,74 @@ class HomeController extends GetxController {
       if ((res.pageCount ?? 1) < page.value) hasMore.value = false;
     } else {
       hasMore.value = false;
+      // 接口可达但没有数据（如年份筛选无结果）不算故障，保持「暂无数据」
+      final emptyButReachable = res.msg == '接口没有返回数据';
+      if (page.value == 1 && !emptyButReachable) {
+        loadError.value = res.msg.isEmpty ? '资源站接口暂时不可用' : res.msg;
+        // 首页第一页且没有筛选条件时，自动探测其它资源站
+        if (currentType.value == 0 &&
+            searchKey.value.isEmpty &&
+            currentYear.value == 0) {
+          unawaited(_autoFailover());
+        }
+      }
     }
     loading.value = false;
+  }
+
+  /// 资源站接口失效时的自动切换：并发探测其它源，选第一个可用的
+  Future<void> _autoFailover() async {
+    if (_failoverRunning) return;
+    _failoverRunning = true;
+    final fromApi = currentSource.value.api;
+    final fromName = currentSource.value.name;
+    final candidates = sources
+        .where((s) => s.api != fromApi)
+        .take(8)
+        .toList(growable: false);
+    if (candidates.isEmpty) {
+      _failoverRunning = false;
+      return;
+    }
+    try {
+      final results = await Future.wait(candidates.map(_probeSource));
+      // 探测期间用户已手动切换资源站，则放弃自动切换
+      if (currentSource.value.api != fromApi) return;
+      for (var i = 0; i < candidates.length; i++) {
+        final res = results[i];
+        if (res == null || res.data == null || res.data!.isEmpty) continue;
+        final target = candidates[i];
+        currentSource.value = target;
+        api.setSource(target);
+        vodList.assignAll(res.data!);
+        page.value = 2;
+        hasMore.value = (res.pageCount ?? 1) >= 2;
+        loadError.value = '';
+        unawaited(loadClasses());
+        Get.snackbar(
+          '已自动切换资源站',
+          '「$fromName」接口不可用，已切换到「${target.name}」',
+          snackPosition: SnackPosition.BOTTOM,
+          duration: const Duration(seconds: 3),
+          margin: const EdgeInsets.all(12),
+        );
+        return;
+      }
+    } finally {
+      _failoverRunning = false;
+    }
+  }
+
+  /// 使用独立的 ApiService 探测某个资源站，避免影响当前请求
+  Future<ApiResponse<List<VodInfo>>?> _probeSource(VideoSource source) async {
+    try {
+      final probe = ApiService()..setSource(source);
+      final res = await probe
+          .getVodList(page: 1)
+          .timeout(const Duration(seconds: 8));
+      if (res.success && (res.data?.isNotEmpty ?? false)) return res;
+    } catch (_) {}
+    return null;
   }
 
   void selectType(int typeId) {
@@ -514,6 +587,48 @@ class HomePage extends StatelessWidget {
         return const Center(child: CircularProgressIndicator(color: GlassTheme.accent));
       }
       if (c.vodList.isEmpty) {
+        final err = c.loadError.value;
+        if (err.isNotEmpty) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.cloud_off_rounded,
+                      size: 42, color: GlassTheme.textMuted),
+                  const SizedBox(height: 12),
+                  Text(
+                    '「${c.currentSource.value.name}」接口不可用',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    err,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        color: GlassTheme.textMuted, fontSize: 12),
+                  ),
+                  const SizedBox(height: 14),
+                  FilledButton(
+                    onPressed: c.loading.value ? null : c.loadMore,
+                    child: const Text('重试'),
+                  ),
+                  TextButton(
+                    onPressed: () => Get.to(() => const SourcePage()),
+                    child: const Text('切换其它资源站',
+                        style: TextStyle(color: GlassTheme.accent)),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
         return const Center(
           child: Text('暂无数据', style: TextStyle(color: GlassTheme.textMuted)),
         );

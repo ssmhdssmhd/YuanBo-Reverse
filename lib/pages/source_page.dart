@@ -138,7 +138,7 @@ class _SourcePageState extends State<SourcePage> {
               decoration: const InputDecoration(
                 labelText: '资源站名称',
                 labelStyle: TextStyle(color: GlassTheme.textMuted),
-                hintText: '如：西瓜资源',
+                hintText: '如：无尽资源',
                 hintStyle: TextStyle(color: GlassTheme.textMuted),
               ),
             ),

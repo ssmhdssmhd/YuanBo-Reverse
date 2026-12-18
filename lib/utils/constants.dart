@@ -7,10 +7,23 @@ class AppConstants {
   static const String sourceConfigPath = 'zyz.txt';
 
   /// 内置兜底视频源（MacCMS V10 协议）
+  /// 均为实测可用的接口，资源站失效时 App 会自动切换到这里
   static const List<VideoSource> defaultSources = [
     VideoSource(
-      name: '西瓜资源',
-      api: 'https://caiji.xgzyapi.com/api.php/provide/vod/',
+      name: '无尽资源',
+      api: 'https://api.wujinapi.me/api.php/provide/vod/',
+    ),
+    VideoSource(
+      name: '豪华资源',
+      api: 'https://haohuazy.com/api.php/provide/vod/',
+    ),
+    VideoSource(
+      name: '无水印资源',
+      api: 'https://api.wsyzy.net/api.php/provide/vod/',
+    ),
+    VideoSource(
+      name: '芒果TV',
+      api: 'https://caiji.mgzyapi.com/api.php/provide/vod/',
     ),
   ];
 
