@@ -79,7 +79,7 @@ class VodInfo {
     final raw = <PlayLine>[];
     for (var i = 0; i < froms.length && i < urls.length; i++) {
       final name = froms[i].replaceAll(RegExp(r'^\$+'), '').trim();
-      final episodes = _parseEpisodes(urls[i]);
+      final episodes = _normalizeEpisodes(_parseEpisodes(urls[i]));
       if (episodes.isEmpty) continue;
       raw.add(PlayLine(
         name: name.isEmpty ? '线路${i + 1}' : name,
@@ -123,6 +123,37 @@ class VodInfo {
     }
     return list;
   }
+
+  /// 集名匹配：第61集 / 61 / 第08话 / 第108集完结 等
+  static final RegExp _episodeNumberPattern =
+      RegExp(r'^第?\s*0*(\d{1,4})\s*[集话期]?\s*(完结|全)?$');
+
+  /// 修正跨季连续编号：如某线路 48 集却从「第61集」开始，
+  /// 统一显示为本季「第1集…第48集」，原始集名保留在播放参数中。
+  /// 只有在集名全为数字且连续时才处理，避免误改预告 / 花絮 / 缺集线路。
+  static List<PlayEpisode> _normalizeEpisodes(List<PlayEpisode> episodes) {
+    if (episodes.length < 2) return episodes;
+    final numbers = <int>[];
+    final suffixes = <String?>[];
+    for (final episode in episodes) {
+      final match = _episodeNumberPattern.firstMatch(episode.name.trim());
+      if (match == null) return episodes;
+      numbers.add(int.parse(match.group(1)!));
+      suffixes.add(match.group(2));
+    }
+    for (var i = 1; i < numbers.length; i++) {
+      if (numbers[i] != numbers[i - 1] + 1) return episodes;
+    }
+    if (numbers.first <= 1) return episodes;
+    return [
+      for (var i = 0; i < episodes.length; i++)
+        PlayEpisode(
+          name: '第${i + 1}集${suffixes[i] ?? ''}',
+          url: episodes[i].url,
+          originalName: episodes[i].name,
+        ),
+    ];
+  }
 }
 
 /// 单条播放线路
@@ -138,14 +169,22 @@ class PlayEpisode {
   final String name;
   final String url;
 
-  const PlayEpisode({required this.name, required this.url});
+  /// 源站原始集名（仅在编号被修正时保留，便于排查）
+  final String? originalName;
+
+  const PlayEpisode({required this.name, required this.url, this.originalName});
 
   factory PlayEpisode.fromJson(Map<String, dynamic> json) => PlayEpisode(
         name: (json['name'] ?? '').toString(),
         url: (json['url'] ?? '').toString(),
+        originalName: json['original_name']?.toString(),
       );
 
-  Map<String, dynamic> toJson() => {'name': name, 'url': url};
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'url': url,
+        if (originalName != null) 'original_name': originalName,
+      };
 }
 
 /// 分类

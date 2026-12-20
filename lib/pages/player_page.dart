@@ -3202,6 +3202,10 @@ class _PlayerPageState extends State<PlayerPage> {
     final rows = <String, String>{
       '影片': widget.vodName.isEmpty ? (_episode?.name ?? '') : widget.vodName,
       '剧集': _episode?.name ?? '',
+      if (_episode?.originalName != null &&
+          _episode!.originalName!.isNotEmpty &&
+          _episode!.originalName != _episode!.name)
+        '源站集名': _episode!.originalName!,
       '线路': widget.lineName.isEmpty ? '默认线路' : widget.lineName,
       '来源': _sourceName.isEmpty ? '未知' : _sourceName,
       '分辨率': size.width > 0

@@ -550,12 +550,25 @@ class _PlayParamsSheetState extends State<_PlayParamsSheet> {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  episode.name,
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      episode.name,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600),
+                    ),
+                    if (episode.originalName != null &&
+                        episode.originalName!.isNotEmpty &&
+                        episode.originalName != episode.name)
+                      Text(
+                        '源站：${episode.originalName}',
+                        style: const TextStyle(
+                            color: GlassTheme.textMuted, fontSize: 10),
+                      ),
+                  ],
                 ),
               ),
               Container(

@@ -30,10 +30,25 @@ class ApiService {
       '(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
 
   final Dio _dio;
-  String currentApi = AppConstants.defaultSources.first.api;
+  String currentApi = _cleanApi(AppConstants.defaultSources.first.api);
 
   void setSource(VideoSource source) {
-    currentApi = source.api;
+    currentApi = _cleanApi(source.api);
+  }
+
+  /// 去掉接口地址里预置的 `ac` 参数（如 `...?ac=list`），
+  /// 避免与请求时追加的 `ac=detail` 冲突导致返回分类而不是影片列表
+  static String _cleanApi(String api) {
+    final uri = Uri.tryParse(api);
+    if (uri == null || !uri.hasQuery) return api;
+    final kept = uri.query.split('&').where((part) {
+      if (part.isEmpty) return false;
+      final key = Uri.decodeQueryComponent(part.split('=').first);
+      return key != 'ac';
+    }).toList(growable: false);
+    final base = '${uri.scheme}://${uri.host}'
+        '${uri.hasPort ? ':${uri.port}' : ''}${uri.path}';
+    return kept.isEmpty ? base : '$base?${kept.join('&')}';
   }
 
   String get _referer {
