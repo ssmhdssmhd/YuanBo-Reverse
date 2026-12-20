@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -29,6 +30,38 @@ class ParseKeyService {
   static String get key => _key;
   static DateTime? get fetchedAt => _fetchedAt;
   static bool get hasKey => _key.isNotEmpty;
+
+  static Timer? _autoTimer;
+  static bool _autoSyncing = false;
+
+  /// App 启动后每隔 [interval] 自动从云端同步最新 Key
+  static void startAutoSync({
+    Duration interval = const Duration(seconds: 30),
+  }) {
+    _autoTimer?.cancel();
+    unawaited(_autoSyncOnce());
+    _autoTimer = Timer.periodic(interval, (_) => unawaited(_autoSyncOnce()));
+  }
+
+  static void stopAutoSync() {
+    _autoTimer?.cancel();
+    _autoTimer = null;
+  }
+
+  static Future<void> _autoSyncOnce() async {
+    if (_autoSyncing) return;
+    _autoSyncing = true;
+    try {
+      final domain = (await SettingsService.getCloudDomain()).trim();
+      if (domain.isEmpty) return;
+      // 强制刷新，保证本地 Key 与云端一致
+      await _fetch(force: true);
+    } catch (_) {
+      // 网络异常时保留旧 Key，下一轮继续尝试
+    } finally {
+      _autoSyncing = false;
+    }
+  }
 
   /// 掩码展示，避免在界面上完整暴露 Key
   static String get maskedKey {
