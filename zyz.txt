@@ -2,6 +2,12 @@
 # 格式：资源站名称|接口地址，每行一个；名称与地址之间也可用 , 或 ; 分隔
 # 支持一行多个资源站：名称|地址;名称|地址
 # App 会自动从本仓库同步该文件，用户无需手动添加
+腾讯视频|https://cj.tianwe.cn/TWapi.php/provide/vod/
+爱奇艺|https://cj.tianwe.cn/TWapi.php/provide/vod/from/qiyi/?ac=list
+
+
+
+
 无尽资源|https://api.wujinapi.me/api.php/provide/vod/
 豪华资源|https://haohuazy.com/api.php/provide/vod/
 无水印资源|https://api.wsyzy.net/api.php/provide/vod/
