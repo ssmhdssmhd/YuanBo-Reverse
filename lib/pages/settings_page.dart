@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:yuanbo/pages/home_page.dart';
+import 'package:yuanbo/pages/short_drama_page.dart';
 import 'package:yuanbo/services/settings_service.dart';
+import 'package:yuanbo/services/short_drama_service.dart';
 import 'package:yuanbo/theme/glass_theme.dart';
 import 'package:yuanbo/utils/harmony_filter.dart';
 import 'package:yuanbo/widgets/glass_card.dart';
@@ -22,6 +24,7 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _showPlayError = false;
   bool _harmony = true;
   List<String> _harmonyKeys = List<String>.of(SettingsService.harmonyPresetKeys);
+  bool _shortDrama = false;
 
   @override
   void initState() {
@@ -36,6 +39,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final pip = await SettingsService.getPipEnabled();
     final showPlayError = await SettingsService.getShowPlayError();
     final harmony = await SettingsService.getHarmonyEnabled();
+    final shortDrama = await SettingsService.getShortDramaEnabled();
     if (mounted) {
       setState(() {
         _style = style;
@@ -45,6 +49,7 @@ class _SettingsPageState extends State<SettingsPage> {
         _showPlayError = showPlayError;
         _harmony = harmony;
         _harmonyKeys = List<String>.of(SettingsService.harmonyKeys);
+        _shortDrama = shortDrama;
       });
     }
   }
@@ -100,6 +105,21 @@ class _SettingsPageState extends State<SettingsPage> {
     c.vodList.clear();
     c.loadClasses();
     c.loadMore();
+  }
+
+  Future<void> _toggleShortDrama(bool value) async {
+    setState(() => _shortDrama = value);
+    await SettingsService.setShortDramaEnabled(value);
+    if (!value) {
+      // 关闭时不保留任何短剧追剧与续播记录
+      await ShortDramaService.clear();
+    }
+    if (Get.isRegistered<HomeController>()) {
+      Get.find<HomeController>().shortDramaOn.value = value;
+    }
+    if (value && mounted) {
+      Get.to(() => const ShortDramaPage());
+    }
   }
 
   String _styleLabel(int style) {
@@ -323,6 +343,25 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                       ),
                   ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              GlassCard(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                child: SwitchListTile(
+                  value: _shortDrama,
+                  onChanged: _toggleShortDrama,
+                  secondary: const Icon(Icons.movie_filter_rounded,
+                      color: GlassTheme.accent),
+                  title: const Text('短剧模式',
+                      style: TextStyle(color: Colors.white, fontSize: 15)),
+                  subtitle: const Text(
+                    '默认关闭。开启后自动进入竖屏短剧，上下滑动切换、自动连播，可追剧；关闭会清除短剧追剧与播放记录',
+                    style: TextStyle(
+                        color: GlassTheme.textMuted,
+                        fontSize: 12,
+                        height: 1.5),
+                  ),
                 ),
               ),
               const SizedBox(height: 24),

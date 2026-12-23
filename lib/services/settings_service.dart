@@ -60,6 +60,22 @@ class SettingsService {
 
   static List<String> _harmonyKeys = List<String>.of(harmonyPresetKeys);
 
+  /// 短剧模式（默认关闭），关闭时不保存任何短剧记录
+  static bool _shortDrama = false;
+
+  static bool get shortDramaEnabled => _shortDrama;
+
+  static Future<bool> getShortDramaEnabled() async {
+    if (!_loaded) await _load();
+    return _shortDrama;
+  }
+
+  static Future<void> setShortDramaEnabled(bool value) async {
+    _shortDrama = value;
+    _loaded = true;
+    await _save();
+  }
+
   static bool get harmonyEnabled => _harmony;
 
   static List<String> get harmonyKeys => List<String>.unmodifiable(_harmonyKeys);
@@ -302,6 +318,9 @@ class SettingsService {
                 .toSet()
                 .toList(growable: false);
           }
+          if (data['shortDrama'] is bool) {
+            _shortDrama = data['shortDrama'] as bool;
+          }
         }
       }
     } catch (_) {}
@@ -327,6 +346,7 @@ class SettingsService {
         'videoFill': _videoFill,
         'harmony': _harmony,
         'harmonyKeys': _harmonyKeys,
+        'shortDrama': _shortDrama,
       }));
     } catch (_) {}
   }

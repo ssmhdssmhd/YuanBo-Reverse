@@ -10,6 +10,7 @@ import 'package:yuanbo/pages/history_page.dart';
 import 'package:yuanbo/pages/player_source_page.dart';
 import 'package:yuanbo/pages/search_page.dart';
 import 'package:yuanbo/pages/settings_page.dart';
+import 'package:yuanbo/pages/short_drama_page.dart';
 import 'package:yuanbo/pages/source_page.dart';
 import 'package:yuanbo/pages/update_page.dart';
 import 'package:yuanbo/pages/wallpaper_page.dart';
@@ -57,6 +58,9 @@ class HomeController extends GetxController {
   /// 首页搜索入口显示开关（设置项，默认开启）
   final showSearch = true.obs;
 
+  /// 短剧模式开关（设置项，默认关闭）
+  final shortDramaOn = false.obs;
+
   @override
   void onInit() {
     super.onInit();
@@ -65,6 +69,7 @@ class HomeController extends GetxController {
 
   Future<void> _bootstrap() async {
     showSearch.value = await SettingsService.getShowSearch();
+    shortDramaOn.value = await SettingsService.getShortDramaEnabled();
     final list = await SourceService.initial();
     sources.assignAll(list.isEmpty ? AppConstants.defaultSources : list);
     currentSource.value = sources.first;
@@ -720,6 +725,16 @@ class HomePage extends StatelessWidget {
                     Get.back();
                     Get.to(() => const HistoryPage());
                   }, badge: HistoryService.count),
+                  Obx(() => c.shortDramaOn.value
+                      ? _drawerItem(
+                          Icons.movie_filter_rounded,
+                          '短剧',
+                          const Color(0xFFFF7A9A),
+                          () {
+                            Get.back();
+                            Get.to(() => const ShortDramaPage());
+                          })
+                      : const SizedBox.shrink()),
                   _drawerItem(
                       Icons.play_circle_outline_rounded,
                       '播放器源',
