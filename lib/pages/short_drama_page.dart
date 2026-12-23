@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -13,7 +11,6 @@ import 'package:yuanbo/services/settings_service.dart';
 import 'package:yuanbo/services/short_drama_service.dart';
 import 'package:yuanbo/theme/glass_theme.dart';
 import 'package:yuanbo/utils/constants.dart';
-import 'package:yuanbo/widgets/glass_card.dart';
 
 /// 短剧竖屏播放：上下滑动切换短剧，自动播放，支持追剧与自动连播
 class ShortDramaPage extends StatefulWidget {
@@ -39,9 +36,13 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
   int _ep = 0;
   int _page = 1;
   int _typeId = 0;
+  int _speedIndex = 0;
+  final List<VdClass> _classes = [];
+  static const List<double> _speeds = [1.0, 1.25, 1.5, 2.0];
   bool _loading = true;
   bool _loadingMore = false;
   bool _hasMore = true;
+  bool _searchMode = false;
   String _error = '';
   String _sourceApi = '';
   String _sourceName = '';
@@ -51,9 +52,7 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
   int _lastPos = -1;
   int _lastSave = 0;
   bool _followed = false;
-  bool _controls = true;
   bool _episodeFinished = false;
-  Timer? _hideTimer;
 
   @override
   void initState() {
@@ -84,26 +83,56 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
     } catch (_) {}
     VdClass? target;
     for (final c in classes) {
-      if (c.typeName.contains('短剧') || c.typeName.contains('爽剧')) {
-        target = c;
-        break;
+      final name = c.typeName;
+      if (name.contains('短剧') ||
+          name.contains('爽剧') ||
+          name.contains('漫剧') ||
+          name.contains('真人剧')) {
+        if (target == null) target = c;
+        _classes.add(c);
       }
     }
     if (target == null) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _error = '当前资源站没有短剧分类，请切换资源站后重试';
-        });
-      }
+      // 没有独立短剧分类时，退回关键词搜索，尽量让用户仍能看短剧
+      _searchMode = true;
+      await _loadPage();
       return;
     }
     _typeId = target.typeId;
     await _loadPage();
   }
 
+  /// 切换短剧分类，重新加载并自动播放
+  Future<void> _selectType(VdClass c) async {
+    if (c.typeId == _typeId) return;
+    final old = _video;
+    _video = null;
+    _gen++;
+    try {
+      await old?.dispose();
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      _typeId = c.typeId;
+      _searchMode = false;
+      _list.clear();
+      _epsCache.clear();
+      _page = 1;
+      _hasMore = true;
+      _loading = true;
+      _error = '';
+      _current = 0;
+      _ep = 0;
+    });
+    await _loadPage();
+  }
+
   Future<void> _loadPage() async {
-    final res = await _api.getVodList(typeId: _typeId, page: _page);
+    final res = await _api.getVodList(
+      typeId: _searchMode ? null : _typeId,
+      page: _page,
+      wd: _searchMode ? '短剧' : null,
+    );
     if (!res.success || res.data == null) {
       if (mounted) {
         setState(() {
@@ -125,7 +154,7 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
     }
     if (_list.isEmpty) {
       if (mounted) {
-        setState(() => _error = '短剧分类暂无内容');
+        setState(() => _error = '当前资源站暂未找到短剧，可切换资源站后重试');
       }
       return;
     }
@@ -146,7 +175,11 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
   Future<void> _loadMore() async {
     if (_loadingMore || !_hasMore) return;
     _loadingMore = true;
-    final res = await _api.getVodList(typeId: _typeId, page: _page);
+    final res = await _api.getVodList(
+      typeId: _searchMode ? null : _typeId,
+      page: _page,
+      wd: _searchMode ? '短剧' : null,
+    );
     if (res.success && res.data != null && mounted) {
       setState(() {
         _list.addAll(res.data!);
@@ -176,9 +209,15 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
     final episodes = _episodesOf(vod);
     _followed = ShortDramaService.isFollowed(vod.vodId, _sourceApi);
     if (episodes.isEmpty) {
+      final old = _video;
+      _video = null;
+      _gen++;
+      try {
+        await old?.dispose();
+      } catch (_) {}
+      if (!mounted) return;
       setState(() {
         _current = index;
-        _video = null;
       });
       return;
     }
@@ -216,6 +255,7 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
         await next.seekTo(Duration(milliseconds: startMs));
       }
       await next.setLooping(false);
+      await next.setPlaybackSpeed(_speeds[_speedIndex]);
       next.addListener(_onTick);
       await next.play();
     } catch (e) {
@@ -292,15 +332,7 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
     } else {
       v.play();
     }
-    setState(() => _controls = true);
-    _scheduleHide();
-  }
-
-  void _scheduleHide() {
-    _hideTimer?.cancel();
-    _hideTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted) setState(() => _controls = false);
-    });
+    setState(() {});
   }
 
   Future<void> _toggleFollow() async {
@@ -423,7 +455,6 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
 
   @override
   void dispose() {
-    _hideTimer?.cancel();
     _video?.dispose();
     _pageCtrl.dispose();
     super.dispose();
@@ -468,6 +499,8 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
                   _error = '';
                   _list.clear();
                   _epsCache.clear();
+                  _classes.clear();
+                  _searchMode = false;
                   _page = 1;
                   _hasMore = true;
                 });
@@ -516,56 +549,138 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
 
   Widget _buildTopBar() {
     return Container(
-      padding: const EdgeInsets.fromLTRB(4, 4, 8, 20),
+      padding: const EdgeInsets.fromLTRB(4, 4, 10, 14),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Colors.black.withValues(alpha: 0.55),
+            Colors.black.withValues(alpha: 0.62),
             Colors.transparent,
           ],
         ),
       ),
-      child: Row(
+      child: Column(
         children: [
-          IconButton(
-            onPressed: () => Get.back(),
-            icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                color: Colors.white, size: 20),
+          Row(
+            children: [
+              IconButton(
+                onPressed: () => Get.back(),
+                icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                    color: Colors.white, size: 20),
+              ),
+              Text('第${_ep + 1}集',
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600)),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  _sourceName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      color: GlassTheme.textMuted, fontSize: 11),
+                ),
+              ),
+              const SizedBox(width: 8),
+              _topAction(
+                icon: Icons.speed_rounded,
+                label: '${_speeds[_speedIndex]}x',
+                onTap: _cycleSpeed,
+              ),
+              const SizedBox(width: 6),
+              _topAction(
+                icon: Icons.bookmark_border_rounded,
+                label: '${ShortDramaService.count}',
+                onTap: () => Get.to(() => const ShortDramaFollowPage()),
+              ),
+              const SizedBox(width: 6),
+              _topAction(
+                icon: Icons.format_list_bulleted_rounded,
+                label: '选集',
+                onTap: _showEpisodes,
+              ),
+            ],
           ),
-          const Text('短剧',
-              style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1)),
-          const SizedBox(width: 8),
-          Text(_sourceName,
-              style: const TextStyle(
-                  color: GlassTheme.textMuted, fontSize: 11)),
-          const Spacer(),
-          GestureDetector(
-            onTap: () => Get.to(() => const ShortDramaFollowPage()),
-            child: GlassContainer(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              borderRadius: 18,
-              child: Row(
-                children: [
-                  const Icon(Icons.bookmark_border_rounded,
-                      color: GlassTheme.accent, size: 15),
-                  const SizedBox(width: 4),
-                  Text('追剧 ${ShortDramaService.count}',
-                      style: const TextStyle(
-                          color: GlassTheme.accent, fontSize: 11)),
-                ],
+          if (_classes.isNotEmpty)
+            SizedBox(
+              height: 34,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: _classes.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (_, i) {
+                  final c = _classes[i];
+                  final selected = c.typeId == _typeId;
+                  return GestureDetector(
+                    onTap: () => _selectType(c),
+                    child: Container(
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? GlassTheme.accent.withValues(alpha: 0.22)
+                            : Colors.white.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: selected
+                              ? GlassTheme.accent
+                              : Colors.white24,
+                        ),
+                      ),
+                      child: Text(
+                        c.typeName,
+                        style: TextStyle(
+                          color: selected ? GlassTheme.accent : Colors.white70,
+                          fontSize: 12,
+                          fontWeight:
+                              selected ? FontWeight.w600 : FontWeight.normal,
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
-          ),
         ],
       ),
     );
+  }
+
+  Widget _topAction({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white24),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: Colors.white, size: 14),
+            const SizedBox(width: 3),
+            Text(label,
+                style: const TextStyle(color: Colors.white, fontSize: 11)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _cycleSpeed() {
+    _speedIndex = (_speedIndex + 1) % _speeds.length;
+    _video?.setPlaybackSpeed(_speeds[_speedIndex]);
+    setState(() {});
   }
 
   Widget _buildPage(int index) {
@@ -575,14 +690,11 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
-        if (!active) return;
-        if (_controls) {
-          setState(() => _controls = false);
-          _hideTimer?.cancel();
-        } else {
-          setState(() => _controls = true);
-          _scheduleHide();
+        if (!active) {
+          _playDrama(index);
+          return;
         }
+        _togglePlay();
       },
       child: Stack(
         fit: StackFit.expand,
@@ -606,7 +718,7 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
             const Center(
               child: CircularProgressIndicator(color: GlassTheme.accent),
             )
-          else if (active && !_video!.value.isPlaying && _controls)
+          else if (active && !_video!.value.isPlaying)
             const Center(
               child: Icon(Icons.play_arrow_rounded,
                   size: 78, color: Colors.white70),
@@ -640,13 +752,13 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
           if (active)
             Positioned(
               left: 16,
-              right: 88,
-              bottom: 36,
+              right: 82,
+              bottom: 30,
               child: _buildInfo(vod, episodes),
             ),
           Positioned(
             right: 10,
-            bottom: 110,
+            bottom: 150,
             child: _buildActions(index, vod),
           ),
           if (active)
@@ -671,19 +783,33 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
   }
 
   Widget _buildInfo(VodInfo vod, List<PlayEpisode> episodes) {
+    final epText = episodes.isEmpty
+        ? ''
+        : '第${_ep + 1}集 / 共${episodes.length}集';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          vod.vodName,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            height: 1.3,
+        GestureDetector(
+          onTap: () => _openDetail(vod),
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  vod.vodName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              const Icon(Icons.chevron_right_rounded,
+                  color: Colors.white70, size: 18),
+            ],
           ),
         ),
         const SizedBox(height: 6),
@@ -701,24 +827,63 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
                     style: const TextStyle(
                         color: GlassTheme.accent, fontSize: 10)),
               ),
+            if (vod.vodRemarks.isNotEmpty && epText.isNotEmpty)
+              const SizedBox(width: 8),
+            if (epText.isNotEmpty)
+              Text(epText,
+                  style: const TextStyle(
+                      color: Colors.white70, fontSize: 11)),
             const SizedBox(width: 8),
-            if (episodes.isNotEmpty)
-              Text(
-                '第${_ep + 1}集 / 共${episodes.length}集',
-                style: const TextStyle(
-                    color: Colors.white70, fontSize: 11),
+            const Expanded(
+              child: Text(
+                '上下滑动切换',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: Colors.white38, fontSize: 10),
               ),
+            ),
           ],
         ),
-        const SizedBox(height: 6),
-        Text(
-          vod.vodContent.isEmpty ? '上下滑动切换短剧' : '上下滑动切换短剧 · 点击画面暂停',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: Colors.white54, fontSize: 11),
+        const SizedBox(height: 10),
+        GestureDetector(
+          onTap: _showEpisodes,
+          child: Container(
+            height: 42,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.white24),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.video_library_outlined,
+                    color: Colors.white, size: 17),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '选集 · ${vod.vodRemarks.isEmpty ? (episodes.isEmpty ? '' : '共${episodes.length}集') : vod.vodRemarks}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        color: Colors.white, fontSize: 12),
+                  ),
+                ),
+                const Icon(Icons.keyboard_arrow_up_rounded,
+                    color: Colors.white70, size: 20),
+              ],
+            ),
+          ),
         ),
       ],
     );
+  }
+
+  void _openDetail(VodInfo vod) {
+    final source = Get.isRegistered<HomeController>()
+        ? Get.find<HomeController>().currentSource.value
+        : AppConstants.defaultSources.first;
+    Get.to(() => DetailPage(vod: vod, source: source));
   }
 
   Widget _buildActions(int index, VodInfo vod) {
@@ -742,13 +907,8 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
         _actionButton(
           icon: Icons.info_outline_rounded,
           color: Colors.white,
-          label: '详情',
-          onTap: () {
-            final source = Get.isRegistered<HomeController>()
-                ? Get.find<HomeController>().currentSource.value
-                : AppConstants.defaultSources.first;
-            Get.to(() => DetailPage(vod: vod, source: source));
-          },
+          label: '简介',
+          onTap: () => _openDetail(vod),
         ),
       ],
     );

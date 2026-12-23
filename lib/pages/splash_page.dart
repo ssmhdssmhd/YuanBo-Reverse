@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:yuanbo/pages/home_page.dart';
+import 'package:yuanbo/pages/short_drama_page.dart';
 import 'package:yuanbo/pages/source_page.dart';
 import 'package:yuanbo/services/announcement_service.dart';
 import 'package:yuanbo/services/cache_service.dart';
@@ -71,6 +72,13 @@ class _SplashPageState extends State<SplashPage>
     }
     if (!mounted) return;
     Get.off(() => const HomePage());
+    // 已开启短剧模式：下次启动自动进入短剧
+    if (SettingsService.shortDramaEnabled) {
+      await Future.delayed(const Duration(milliseconds: 700));
+      if (Get.context != null) {
+        Get.to(() => const ShortDramaPage());
+      }
+    }
     // 进入首页后：先自动检测更新，再展示更新公告 / 公告
     _postLaunch(version);
   }
