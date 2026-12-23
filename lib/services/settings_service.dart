@@ -44,6 +44,47 @@ class SettingsService {
   static bool _skipOutro = false;
   static int _outroSeconds = 30;
 
+  /// 净网模式：按分类过滤成人内容（默认开启）
+  static bool _harmony = true;
+
+  /// 预设过滤分类关键词
+  static const List<String> harmonyPresetKeys = [
+    '伦理',
+    '三级',
+    '写真',
+    '两性',
+    '擦边',
+    '情色',
+    '成人',
+  ];
+
+  static List<String> _harmonyKeys = List<String>.of(harmonyPresetKeys);
+
+  static bool get harmonyEnabled => _harmony;
+
+  static List<String> get harmonyKeys => List<String>.unmodifiable(_harmonyKeys);
+
+  static Future<bool> getHarmonyEnabled() async {
+    if (!_loaded) await _load();
+    return _harmony;
+  }
+
+  static Future<void> setHarmonyEnabled(bool value) async {
+    _harmony = value;
+    _loaded = true;
+    await _save();
+  }
+
+  static Future<void> setHarmonyKeys(List<String> keys) async {
+    _harmonyKeys = keys
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toSet()
+        .toList(growable: false);
+    _loaded = true;
+    await _save();
+  }
+
   /// 画面铺满（裁边），默认保持原始比例
   static bool _videoFill = false;
   static bool _loaded = false;
@@ -250,6 +291,17 @@ class SettingsService {
           if (data['videoFill'] is bool) {
             _videoFill = data['videoFill'] as bool;
           }
+          if (data['harmony'] is bool) {
+            _harmony = data['harmony'] as bool;
+          }
+          if (data['harmonyKeys'] is List) {
+            _harmonyKeys = (data['harmonyKeys'] as List)
+                .whereType<String>()
+                .map((e) => e.trim())
+                .where((e) => e.isNotEmpty)
+                .toSet()
+                .toList(growable: false);
+          }
         }
       }
     } catch (_) {}
@@ -273,6 +325,8 @@ class SettingsService {
         'skipOutro': _skipOutro,
         'outroSeconds': _outroSeconds,
         'videoFill': _videoFill,
+        'harmony': _harmony,
+        'harmonyKeys': _harmonyKeys,
       }));
     } catch (_) {}
   }

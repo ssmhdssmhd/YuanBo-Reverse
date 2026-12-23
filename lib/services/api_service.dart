@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:yuanbo/models/vod.dart';
 import 'package:yuanbo/utils/constants.dart';
+import 'package:yuanbo/utils/harmony_filter.dart';
 
 /// MacCMS V10 API 服务
 ///
@@ -157,6 +158,7 @@ class ApiService {
       return (data['class'] as List)
           .whereType<Map>()
           .map((e) => VdClass.fromJson(Map<String, dynamic>.from(e)))
+          .where((c) => !HarmonyFilter.blockedCategory(c.typeName))
           .toList();
     }
     return [];
@@ -216,6 +218,7 @@ class ApiService {
         ? rawList
             .whereType<Map>()
             .map((e) => VodInfo.fromJson(Map<String, dynamic>.from(e)))
+            .where((v) => !HarmonyFilter.blockedVod(v))
             .toList()
         : <VodInfo>[];
     final apiCode = _asInt(data['code'], list.isNotEmpty ? 1 : 0);
@@ -247,9 +250,10 @@ class ApiService {
     if (data != null && data['list'] is List) {
       final list = data['list'] as List;
       if (list.isNotEmpty && list.first is Map) {
-        return VodInfo.fromJson(
+        final vod = VodInfo.fromJson(
           Map<String, dynamic>.from(list.first as Map),
         );
+        return HarmonyFilter.blockedVod(vod) ? null : vod;
       }
     }
     return null;

@@ -7,12 +7,14 @@ import 'package:get/get.dart';
 import 'package:yuanbo/models/vod.dart';
 import 'package:yuanbo/pages/home_page.dart';
 import 'package:yuanbo/pages/player_page.dart';
+import 'package:yuanbo/pages/settings_page.dart';
 import 'package:yuanbo/services/api_service.dart';
 import 'package:yuanbo/services/parse_service.dart';
 import 'package:yuanbo/services/settings_service.dart';
 import 'package:yuanbo/services/web_play_service.dart';
 import 'package:yuanbo/theme/glass_theme.dart';
 import 'package:yuanbo/utils/constants.dart';
+import 'package:yuanbo/utils/harmony_filter.dart';
 import 'package:yuanbo/utils/text_utils.dart';
 import 'package:yuanbo/widgets/glass_card.dart';
 
@@ -83,6 +85,9 @@ class _DetailPageState extends State<DetailPage> {
   @override
   Widget build(BuildContext context) {
     final vod = _detail ?? widget.vod;
+    if (HarmonyFilter.blockedVod(vod)) {
+      return _buildBlockedPage();
+    }
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(gradient: GlassTheme.backgroundGradient),
@@ -109,6 +114,55 @@ class _DetailPageState extends State<DetailPage> {
                     ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// 净网模式命中分类时的提示页
+  Widget _buildBlockedPage() {
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(gradient: GlassTheme.backgroundGradient),
+        child: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.shield_outlined,
+                      size: 64, color: GlassTheme.accent),
+                  const SizedBox(height: 18),
+                  const Text('该内容已被净网模式屏蔽',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 10),
+                  const Text(
+                    '净网模式按分类过滤成人内容，可在设置中调整需要过滤的分类',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        color: GlassTheme.textMuted,
+                        fontSize: 13,
+                        height: 1.6),
+                  ),
+                  const SizedBox(height: 24),
+                  FilledButton(
+                    onPressed: () => Get.back(),
+                    child: const Text('返回'),
+                  ),
+                  const SizedBox(height: 6),
+                  TextButton(
+                    onPressed: () => Get.to(() => const SettingsPage()),
+                    child: const Text('去设置',
+                        style: TextStyle(color: GlassTheme.accent)),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

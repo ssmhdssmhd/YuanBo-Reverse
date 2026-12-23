@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:yuanbo/pages/home_page.dart';
 import 'package:yuanbo/services/settings_service.dart';
 import 'package:yuanbo/theme/glass_theme.dart';
+import 'package:yuanbo/utils/harmony_filter.dart';
 import 'package:yuanbo/widgets/glass_card.dart';
 
 /// 设置页：播放器样式选择 / 搜索入口开关
@@ -19,6 +20,8 @@ class _SettingsPageState extends State<SettingsPage> {
   int _quality = 0;
   bool _pip = false;
   bool _showPlayError = false;
+  bool _harmony = true;
+  List<String> _harmonyKeys = List<String>.of(SettingsService.harmonyPresetKeys);
 
   @override
   void initState() {
@@ -32,6 +35,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final quality = await SettingsService.getQuality();
     final pip = await SettingsService.getPipEnabled();
     final showPlayError = await SettingsService.getShowPlayError();
+    final harmony = await SettingsService.getHarmonyEnabled();
     if (mounted) {
       setState(() {
         _style = style;
@@ -39,6 +43,8 @@ class _SettingsPageState extends State<SettingsPage> {
         _quality = quality;
         _pip = pip;
         _showPlayError = showPlayError;
+        _harmony = harmony;
+        _harmonyKeys = List<String>.of(SettingsService.harmonyKeys);
       });
     }
   }
@@ -64,6 +70,36 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _togglePlayError(bool value) async {
     setState(() => _showPlayError = value);
     await SettingsService.setShowPlayError(value);
+  }
+
+  Future<void> _toggleHarmony(bool value) async {
+    setState(() => _harmony = value);
+    await SettingsService.setHarmonyEnabled(value);
+    _reloadHomeList();
+  }
+
+  Future<void> _toggleHarmonyCategory(String key, bool selected) async {
+    final keys = List<String>.of(_harmonyKeys);
+    if (selected) {
+      if (!keys.contains(key)) keys.add(key);
+    } else {
+      keys.remove(key);
+    }
+    setState(() => _harmonyKeys = keys);
+    await SettingsService.setHarmonyKeys(keys);
+    _reloadHomeList();
+  }
+
+  /// 过滤规则变化后刷新首页，立即生效
+  void _reloadHomeList() {
+    if (!Get.isRegistered<HomeController>()) return;
+    final c = Get.find<HomeController>();
+    c.currentType.value = 0;
+    c.page.value = 1;
+    c.hasMore.value = true;
+    c.vodList.clear();
+    c.loadClasses();
+    c.loadMore();
   }
 
   String _styleLabel(int style) {
@@ -216,6 +252,77 @@ class _SettingsPageState extends State<SettingsPage> {
                     style: TextStyle(
                         color: GlassTheme.textMuted, fontSize: 12, height: 1.5),
                   ),
+                ),
+              ),
+              const SizedBox(height: 24),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(4, 0, 4, 10),
+                child: Text('内容与安全',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold)),
+              ),
+              GlassCard(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      value: _harmony,
+                      onChanged: _toggleHarmony,
+                      secondary: const Icon(Icons.shield_outlined,
+                          color: GlassTheme.accent),
+                      title: const Text('净网模式',
+                          style:
+                              TextStyle(color: Colors.white, fontSize: 15)),
+                      subtitle: const Text(
+                        '默认开启。按分类屏蔽成人内容，首页、分类与搜索结果不再展示；可自行选择需要过滤的分类',
+                        style: TextStyle(
+                            color: GlassTheme.textMuted,
+                            fontSize: 12,
+                            height: 1.5),
+                      ),
+                    ),
+                    if (_harmony)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('需要过滤的分类',
+                                style: TextStyle(
+                                    color: GlassTheme.textMuted, fontSize: 12)),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final key
+                                    in SettingsService.harmonyPresetKeys)
+                                  FilterChip(
+                                    label: Text(HarmonyFilter.labelOf(key)),
+                                    selected: _harmonyKeys.contains(key),
+                                    onSelected: (v) =>
+                                        _toggleHarmonyCategory(key, v),
+                                    backgroundColor: GlassTheme.glassFill,
+                                    selectedColor: GlassTheme.accent
+                                        .withValues(alpha: 0.25),
+                                    checkmarkColor: GlassTheme.accent,
+                                    side: const BorderSide(
+                                        color: GlassTheme.glassBorder),
+                                    labelStyle: TextStyle(
+                                      color: _harmonyKeys.contains(key)
+                                          ? Colors.white
+                                          : GlassTheme.textSecondary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
                 ),
               ),
               const SizedBox(height: 24),
