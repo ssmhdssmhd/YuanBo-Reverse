@@ -36,6 +36,10 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
   int _ep = 0;
   int _page = 1;
   int _typeId = 0;
+
+  /// 年份筛选（0 = 全部年份）与排序方式
+  int _year = 0;
+  bool _sortByTime = false;
   int _speedIndex = 0;
   final List<VdClass> _classes = [];
   static const List<double> _speeds = [1.0, 1.25, 1.5, 2.0];
@@ -127,19 +131,28 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
   /// 切换短剧分类，重新加载并自动播放
   Future<void> _selectType(VdClass c) async {
     if (c.typeId == _typeId) return;
+    await SettingsService.setShortDramaType(c.typeId);
+    await _reload(typeId: c.typeId);
+  }
+
+  /// 按当前的分类 / 年份 / 排序重新加载列表并自动播放
+  Future<void> _reload({int? typeId}) async {
+    if (!mounted) return;
     final listGen = ++_listGen;
     final old = _video;
     _video = null;
     _gen++;
-    // 列表换新前先归位，避免新分类沿用上一个分类的页码
+    // 列表换新前先归位，避免新条件沿用上一次的页码
     if (_pageCtrl.hasClients) _pageCtrl.jumpToPage(0);
     try {
       await old?.dispose();
     } catch (_) {}
     if (!mounted) return;
     setState(() {
-      _typeId = c.typeId;
-      _searchMode = false;
+      if (typeId != null && typeId > 0) {
+        _typeId = typeId;
+        _searchMode = false;
+      }
       _list.clear();
       _epsCache.clear();
       _page = 1;
@@ -155,7 +168,6 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
       _lastSave = 0;
       _episodeFinished = false;
     });
-    await SettingsService.setShortDramaType(c.typeId);
     await _loadPage(listGen);
   }
 
@@ -164,6 +176,8 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
       typeId: _searchMode ? null : _typeId,
       page: _page,
       wd: _searchMode ? '短剧' : null,
+      year: _year > 0 ? _year : null,
+      sortByTime: _sortByTime,
     );
     // 请求期间用户已切换分类 / 重新加载：丢弃旧分类的数据，避免串分类
     if (listGen != _listGen || !mounted) return;
@@ -210,6 +224,8 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
       typeId: _searchMode ? null : _typeId,
       page: _page,
       wd: _searchMode ? '短剧' : null,
+      year: _year > 0 ? _year : null,
+      sortByTime: _sortByTime,
     );
     // 分类已切换，丢弃上一个分类的下一页数据
     if (listGen != _listGen || !mounted) return;
@@ -730,48 +746,287 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
               ),
             ],
           ),
-          if (_classes.isNotEmpty)
-            SizedBox(
-              height: 34,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: _classes.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (_, i) {
-                  final c = _classes[i];
-                  final selected = c.typeId == _typeId;
-                  return GestureDetector(
-                    onTap: () => _selectType(c),
-                    child: Container(
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? GlassTheme.accent.withValues(alpha: 0.22)
-                            : Colors.white.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: selected
-                              ? GlassTheme.accent
-                              : Colors.white24,
+          SizedBox(
+            height: 34,
+            child: Row(
+              children: [
+                Expanded(
+                  child: _classes.isEmpty
+                      ? const SizedBox.shrink()
+                      : ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          itemCount: _classes.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 8),
+                          itemBuilder: (_, i) {
+                            final c = _classes[i];
+                            final selected = c.typeId == _typeId;
+                            return GestureDetector(
+                              onTap: () => _selectType(c),
+                              child: Container(
+                                alignment: Alignment.center,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 12),
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? GlassTheme.accent.withValues(alpha: 0.22)
+                                      : Colors.white.withValues(alpha: 0.08),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: selected
+                                        ? GlassTheme.accent
+                                        : Colors.white24,
+                                  ),
+                                ),
+                                child: Text(
+                                  c.typeName,
+                                  style: TextStyle(
+                                    color: selected
+                                        ? GlassTheme.accent
+                                        : Colors.white70,
+                                    fontSize: 12,
+                                    fontWeight: selected
+                                        ? FontWeight.w600
+                                        : FontWeight.normal,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
                         ),
-                      ),
-                      child: Text(
-                        c.typeName,
-                        style: TextStyle(
-                          color: selected ? GlassTheme.accent : Colors.white70,
-                          fontSize: 12,
-                          fontWeight:
-                              selected ? FontWeight.w600 : FontWeight.normal,
-                        ),
-                      ),
-                    ),
-                  );
-                },
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, right: 10),
+                  child: _buildFilterButton(),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterButton() {
+    final active = _year > 0 || _sortByTime;
+    final label = _year > 0 ? '$_year' : '筛选';
+    return GestureDetector(
+      onTap: _openFilter,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: active
+              ? GlassTheme.accent.withValues(alpha: 0.22)
+              : Colors.white.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: active ? GlassTheme.accent : Colors.white24,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.tune_rounded,
+              size: 14,
+              color: active ? GlassTheme.accent : Colors.white70,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: TextStyle(
+                color: active ? GlassTheme.accent : Colors.white70,
+                fontSize: 11,
+                fontWeight: active ? FontWeight.w600 : FontWeight.normal,
               ),
             ),
-        ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<int> get _yearOptions => [
+        for (var y = DateTime.now().year; y >= DateTime.now().year - 6; y--) y,
+      ];
+
+  /// 专业筛选面板：分类 / 年份 / 排序
+  Future<void> _openFilter() async {
+    var typeId = _typeId;
+    var year = _year;
+    var sortByTime = _sortByTime;
+    final result = await showModalBottomSheet<_ShortDramaFilter>(
+      context: context,
+      backgroundColor: const Color(0xFF15122B),
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.72,
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Text('筛选',
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold)),
+                      const SizedBox(width: 8),
+                      const Text('短剧',
+                          style: TextStyle(
+                              color: GlassTheme.textMuted, fontSize: 12)),
+                      const Spacer(),
+                      IconButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        icon: const Icon(Icons.close,
+                            color: GlassTheme.textMuted, size: 20),
+                      ),
+                    ],
+                  ),
+                  if (_classes.isNotEmpty) ...[
+                    _filterSectionTitle('分类'),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final c in _classes)
+                          _filterChip(
+                            c.typeName,
+                            c.typeId == typeId,
+                            () => setSheetState(() => typeId = c.typeId),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                  ],
+                  _filterSectionTitle('年份'),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _filterChip('全部', year == 0,
+                          () => setSheetState(() => year = 0)),
+                      for (final y in _yearOptions)
+                        _filterChip('$y', year == y,
+                            () => setSheetState(() => year = y)),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  _filterSectionTitle('排序'),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _filterChip('默认排序', !sortByTime,
+                          () => setSheetState(() => sortByTime = false)),
+                      _filterChip('最近更新', sortByTime,
+                          () => setSheetState(() => sortByTime = true)),
+                    ],
+                  ),
+                  const SizedBox(height: 22),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => setSheetState(() {
+                            if (_classes.isNotEmpty) {
+                              typeId = _classes.first.typeId;
+                            }
+                            year = 0;
+                            sortByTime = false;
+                          }),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white70,
+                            side: const BorderSide(color: Colors.white24),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                          child: const Text('重置'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: () => Navigator.of(ctx).pop(
+                            _ShortDramaFilter(
+                              typeId: typeId,
+                              year: year,
+                              sortByTime: sortByTime,
+                            ),
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: GlassTheme.primary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                          child: const Text('查看结果'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (result == null) return;
+    if (!mounted) return;
+    final changed = result.typeId != _typeId ||
+        result.year != _year ||
+        result.sortByTime != _sortByTime;
+    if (!changed) return;
+    _year = result.year;
+    _sortByTime = result.sortByTime;
+    if (result.typeId != _typeId) {
+      await SettingsService.setShortDramaType(result.typeId);
+    }
+    await _reload(typeId: result.typeId);
+  }
+
+  Widget _filterSectionTitle(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Text(title,
+          style: const TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.w600)),
+    );
+  }
+
+  Widget _filterChip(String label, bool selected, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected
+              ? GlassTheme.accent.withValues(alpha: 0.18)
+              : Colors.white.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: selected ? GlassTheme.accent : Colors.white24,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? GlassTheme.accent : Colors.white70,
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+          ),
+        ),
       ),
     );
   }
@@ -1099,4 +1354,17 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
       ),
     );
   }
+}
+
+/// 短剧筛选条件（分类 / 年份 / 排序）
+class _ShortDramaFilter {
+  final int typeId;
+  final int year;
+  final bool sortByTime;
+
+  const _ShortDramaFilter({
+    required this.typeId,
+    required this.year,
+    required this.sortByTime,
+  });
 }
