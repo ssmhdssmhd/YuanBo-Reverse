@@ -51,6 +51,9 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
 
   VideoPlayerController? _video;
   int _gen = 0;
+
+  /// 列表代次：切换分类 / 重新加载后自增，用于丢弃迟到的旧分类响应
+  int _listGen = 0;
   int _lastPos = -1;
   int _lastSave = 0;
   bool _followed = false;
@@ -67,6 +70,8 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
       Get.back();
       return;
     }
+    final listGen = ++_listGen;
+    _classes.clear();
     await ShortDramaService.ensureLoaded();
     // 恢复上次的倍速与分类，避免每次进入都要重新选择
     _speedIndex = _speedIndexOf(await SettingsService.getShortDramaSpeed());
@@ -86,6 +91,8 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
     try {
       classes = await _api.getClasses();
     } catch (_) {}
+    // 用户已切换分类或重新加载时，丢弃这次分类结果
+    if (listGen != _listGen || !mounted) return;
     for (final c in classes) {
       final name = c.typeName;
       if (name.contains('短剧') ||
@@ -95,12 +102,11 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
         _classes.add(c);
       }
     }
-    // 分类先渲染，内容加载期间也能看到分类 Tab
-    if (mounted && _classes.isNotEmpty) setState(() {});
+    // 分类先渲染，内容加载期间也能看到分类 Tab 并高亮当前分类
     if (_classes.isEmpty) {
       // 没有独立短剧分类时，退回关键词搜索，尽量让用户仍能看短剧
       _searchMode = true;
-      await _loadPage();
+      await _loadPage(listGen);
       return;
     }
     final target = _classes.firstWhere(
@@ -108,7 +114,8 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
       orElse: () => _classes.first,
     );
     _typeId = target.typeId;
-    await _loadPage();
+    if (mounted) setState(() {});
+    await _loadPage(listGen);
   }
 
   /// 把持久化的倍速换算成倍速下标
@@ -120,9 +127,12 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
   /// 切换短剧分类，重新加载并自动播放
   Future<void> _selectType(VdClass c) async {
     if (c.typeId == _typeId) return;
+    final listGen = ++_listGen;
     final old = _video;
     _video = null;
     _gen++;
+    // 列表换新前先归位，避免新分类沿用上一个分类的页码
+    if (_pageCtrl.hasClients) _pageCtrl.jumpToPage(0);
     try {
       await old?.dispose();
     } catch (_) {}
@@ -135,46 +145,45 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
       _page = 1;
       _hasMore = true;
       _loading = true;
+      _loadingMore = false;
       _error = '';
       _current = 0;
       _ep = 0;
       _starting = false;
       _fastForward = false;
+      _lastPos = -1;
+      _lastSave = 0;
+      _episodeFinished = false;
     });
     await SettingsService.setShortDramaType(c.typeId);
-    if (_pageCtrl.hasClients) _pageCtrl.jumpToPage(0);
-    await _loadPage();
+    await _loadPage(listGen);
   }
 
-  Future<void> _loadPage() async {
+  Future<void> _loadPage(int listGen) async {
     final res = await _api.getVodList(
       typeId: _searchMode ? null : _typeId,
       page: _page,
       wd: _searchMode ? '短剧' : null,
     );
+    // 请求期间用户已切换分类 / 重新加载：丢弃旧分类的数据，避免串分类
+    if (listGen != _listGen || !mounted) return;
     if (!res.success || res.data == null) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _error = res.msg.isEmpty ? '短剧加载失败，请稍后重试' : res.msg;
-          _hasMore = false;
-        });
-      }
+      setState(() {
+        _loading = false;
+        _error = res.msg.isEmpty ? '短剧加载失败，请稍后重试' : res.msg;
+        _hasMore = false;
+      });
       return;
     }
     final items = res.data!;
-    if (mounted) {
-      setState(() {
-        _list.addAll(items);
-        _loading = false;
-        _page++;
-        _hasMore = (res.pageCount ?? 1) > _page;
-      });
-    }
+    setState(() {
+      _list.addAll(items);
+      _loading = false;
+      _page++;
+      _hasMore = (res.pageCount ?? 1) > _page;
+    });
     if (_list.isEmpty) {
-      if (mounted) {
-        setState(() => _error = '当前资源站暂未找到短剧，可切换资源站后重试');
-      }
+      setState(() => _error = '当前资源站暂未找到短剧，可切换资源站后重试');
       return;
     }
     var start = 0;
@@ -183,23 +192,28 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
       if (index >= 0) start = index;
     }
     _current = start;
-    if (start > 0) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_pageCtrl.hasClients) _pageCtrl.jumpToPage(start);
-      });
-    }
+    // 列表重建后把 PageView 对齐到正在播放的短剧，避免画面与播放内容不一致
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_pageCtrl.hasClients) return;
+      if (_pageCtrl.page?.round() != start) {
+        _pageCtrl.jumpToPage(start);
+      }
+    });
     _playDrama(start);
   }
 
   Future<void> _loadMore() async {
     if (_loadingMore || !_hasMore) return;
+    final listGen = _listGen;
     _loadingMore = true;
     final res = await _api.getVodList(
       typeId: _searchMode ? null : _typeId,
       page: _page,
       wd: _searchMode ? '短剧' : null,
     );
-    if (res.success && res.data != null && mounted) {
+    // 分类已切换，丢弃上一个分类的下一页数据
+    if (listGen != _listGen || !mounted) return;
+    if (res.success && res.data != null) {
       setState(() {
         _list.addAll(res.data!);
         _page++;
@@ -250,6 +264,8 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
 
   Future<void> _playEpisode(int dramaIndex, int epIndex,
       {int startMs = 0}) async {
+    // 分类切换 / 列表刷新后旧索引可能已失效，直接丢弃，避免播错剧
+    if (dramaIndex < 0 || dramaIndex >= _list.length) return;
     final vod = _list[dramaIndex];
     final episodes = _episodesOf(vod);
     if (epIndex < 0 || epIndex >= episodes.length) return;
@@ -337,6 +353,7 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
   }
 
   void _nextEpisode() {
+    if (_current < 0 || _current >= _list.length) return;
     final vod = _list[_current];
     final episodes = _episodesOf(vod);
     if (_ep + 1 < episodes.length) {
@@ -389,6 +406,7 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
   }
 
   Future<void> _toggleFollow() async {
+    if (_current < 0 || _current >= _list.length) return;
     final vod = _list[_current];
     if (_followed) {
       await ShortDramaService.unfollow(vod.vodId, _sourceApi);
@@ -418,7 +436,7 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
   }
 
   Future<void> _showEpisodes() async {
-    if (_list.isEmpty) return;
+    if (_current < 0 || _current >= _list.length) return;
     final vod = _list[_current];
     final episodes = _episodesOf(vod);
     if (episodes.isEmpty) return;
@@ -567,6 +585,7 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
               onPressed: () {
                 setState(() {
                   _loading = true;
+                  _loadingMore = false;
                   _error = '';
                   _list.clear();
                   _epsCache.clear();
@@ -574,6 +593,13 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
                   _searchMode = false;
                   _page = 1;
                   _hasMore = true;
+                  _current = 0;
+                  _ep = 0;
+                  _starting = false;
+                  _fastForward = false;
+                  _lastPos = -1;
+                  _lastSave = 0;
+                  _episodeFinished = false;
                 });
                 _bootstrap();
               },
@@ -598,8 +624,8 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
           scrollDirection: Axis.vertical,
           itemCount: _list.length,
           onPageChanged: (i) {
-            // 首帧也会回调一次，当前正在播放时无需重复初始化
-            if (i == _current && _video != null) return;
+            // 首帧也会回调一次，当前正在播放 / 正在起播时无需重复初始化
+            if (i == _current && (_video != null || _starting)) return;
             setState(() {
               _current = i;
               _followed =
