@@ -13,3 +13,4 @@ TW官方资源|https://cj.tianwe.cn/TWapi.php/provide/vod/
 豪华资源|https://haohuazy.com/api.php/provide/vod/
 无水印资源|https://api.wsyzy.net/api.php/provide/vod/
 芒果TV|https://caiji.mgzyapi.com/api.php/provide/vod/
+巨量资源|https://api.juliang.live/api/provide/vod/
