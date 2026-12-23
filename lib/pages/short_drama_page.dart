@@ -43,6 +43,8 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
   bool _loadingMore = false;
   bool _hasMore = true;
   bool _searchMode = false;
+  bool _starting = false;
+  bool _fastForward = false;
   String _error = '';
   String _sourceApi = '';
   String _sourceName = '';
@@ -66,6 +68,9 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
       return;
     }
     await ShortDramaService.ensureLoaded();
+    // 恢复上次的倍速与分类，避免每次进入都要重新选择
+    _speedIndex = _speedIndexOf(await SettingsService.getShortDramaSpeed());
+    final savedType = await SettingsService.getShortDramaType();
     final home = Get.isRegistered<HomeController>()
         ? Get.find<HomeController>()
         : null;
@@ -81,25 +86,35 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
     try {
       classes = await _api.getClasses();
     } catch (_) {}
-    VdClass? target;
     for (final c in classes) {
       final name = c.typeName;
       if (name.contains('短剧') ||
           name.contains('爽剧') ||
           name.contains('漫剧') ||
           name.contains('真人剧')) {
-        if (target == null) target = c;
         _classes.add(c);
       }
     }
-    if (target == null) {
+    // 分类先渲染，内容加载期间也能看到分类 Tab
+    if (mounted && _classes.isNotEmpty) setState(() {});
+    if (_classes.isEmpty) {
       // 没有独立短剧分类时，退回关键词搜索，尽量让用户仍能看短剧
       _searchMode = true;
       await _loadPage();
       return;
     }
+    final target = _classes.firstWhere(
+      (c) => c.typeId == savedType,
+      orElse: () => _classes.first,
+    );
     _typeId = target.typeId;
     await _loadPage();
+  }
+
+  /// 把持久化的倍速换算成倍速下标
+  int _speedIndexOf(double speed) {
+    final index = _speeds.indexWhere((s) => (s - speed).abs() < 0.01);
+    return index < 0 ? 0 : index;
   }
 
   /// 切换短剧分类，重新加载并自动播放
@@ -123,7 +138,11 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
       _error = '';
       _current = 0;
       _ep = 0;
+      _starting = false;
+      _fastForward = false;
     });
+    await SettingsService.setShortDramaType(c.typeId);
+    if (_pageCtrl.hasClients) _pageCtrl.jumpToPage(0);
     await _loadPage();
   }
 
@@ -218,6 +237,8 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
       if (!mounted) return;
       setState(() {
         _current = index;
+        _starting = false;
+        _fastForward = false;
       });
       return;
     }
@@ -240,6 +261,8 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
       setState(() {
         _current = dramaIndex;
         _ep = epIndex;
+        _starting = true;
+        _fastForward = false;
       });
     }
     try {
@@ -261,6 +284,7 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
     } catch (e) {
       if (gen != _gen) return;
       if (mounted) {
+        setState(() => _starting = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('第${epIndex + 1}集播放失败，可尝试切换选集')),
         );
@@ -268,13 +292,17 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
       return;
     }
     final player = next;
-    if (player == null) return;
+    if (player == null) {
+      if (mounted) setState(() => _starting = false);
+      return;
+    }
     if (gen != _gen || !mounted) {
       await player.dispose();
       return;
     }
     setState(() {
       _video = player;
+      _starting = false;
       _followed = ShortDramaService.isFollowed(vod.vodId, _sourceApi);
     });
   }
@@ -335,6 +363,31 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
     setState(() {});
   }
 
+  /// 长按画面临时 2 倍速，松手恢复用户选择的倍速
+  void _startFastForward() {
+    final v = _video;
+    if (v == null || !v.value.isPlaying) return;
+    _fastForward = true;
+    v.setPlaybackSpeed(2.0);
+    setState(() {});
+  }
+
+  void _stopFastForward() {
+    if (!_fastForward) return;
+    _fastForward = false;
+    _video?.setPlaybackSpeed(_speeds[_speedIndex]);
+    if (mounted) setState(() {});
+  }
+
+  String _formatTime(Duration d) {
+    final total = d.inSeconds;
+    String two(int v) => v.toString().padLeft(2, '0');
+    if (total >= 3600) {
+      return '${two(total ~/ 3600)}:${two(total % 3600 ~/ 60)}:${two(total % 60)}';
+    }
+    return '${two(total ~/ 60)}:${two(total % 60)}';
+  }
+
   Future<void> _toggleFollow() async {
     final vod = _list[_current];
     if (_followed) {
@@ -365,6 +418,7 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
   }
 
   Future<void> _showEpisodes() async {
+    if (_list.isEmpty) return;
     final vod = _list[_current];
     final episodes = _episodesOf(vod);
     if (episodes.isEmpty) return;
@@ -455,6 +509,16 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
 
   @override
   void dispose() {
+    // 离开短剧页时补存一次进度，避免每次都丢失最后几秒
+    final v = _video;
+    if (v != null && v.value.isInitialized && _current < _list.length) {
+      ShortDramaService.updateProgress(
+        vodId: _list[_current].vodId,
+        sourceApi: _sourceApi,
+        episodeIndex: _ep,
+        positionMs: v.value.position.inMilliseconds,
+      );
+    }
     _video?.dispose();
     _pageCtrl.dispose();
     super.dispose();
@@ -466,9 +530,16 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
       backgroundColor: Colors.black,
       body: SafeArea(
         child: _loading
-            ? const Center(
-                child:
-                    CircularProgressIndicator(color: GlassTheme.accent),
+            ? Column(
+                children: [
+                  if (_classes.isNotEmpty) _buildTopBar(),
+                  const Expanded(
+                    child: Center(
+                      child:
+                          CircularProgressIndicator(color: GlassTheme.accent),
+                    ),
+                  ),
+                ],
               )
             : _error.isNotEmpty
                 ? _buildError()
@@ -527,6 +598,8 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
           scrollDirection: Axis.vertical,
           itemCount: _list.length,
           onPageChanged: (i) {
+            // 首帧也会回调一次，当前正在播放时无需重复初始化
+            if (i == _current && _video != null) return;
             setState(() {
               _current = i;
               _followed =
@@ -543,6 +616,33 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
           top: 0,
           child: _buildTopBar(),
         ),
+        if (_fastForward)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Align(
+                alignment: const Alignment(0, -0.55),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: Colors.white24),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.fast_forward_rounded,
+                          color: GlassTheme.accent, size: 16),
+                      SizedBox(width: 5),
+                      Text('2x 快进中',
+                          style: TextStyle(color: Colors.white, fontSize: 11)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -677,15 +777,17 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
     );
   }
 
-  void _cycleSpeed() {
+  Future<void> _cycleSpeed() async {
     _speedIndex = (_speedIndex + 1) % _speeds.length;
     _video?.setPlaybackSpeed(_speeds[_speedIndex]);
     setState(() {});
+    await SettingsService.setShortDramaSpeed(_speeds[_speedIndex]);
   }
 
   Widget _buildPage(int index) {
     final vod = _list[index];
-    final active = index == _current && _video != null;
+    final isCurrent = index == _current;
+    final active = isCurrent && _video != null;
     final episodes = _episodesOf(vod);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -696,6 +798,9 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
         }
         _togglePlay();
       },
+      onLongPressStart: (_) => _startFastForward(),
+      onLongPressEnd: (_) => _stopFastForward(),
+      onLongPressCancel: _stopFastForward,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -714,7 +819,11 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
                 child: VideoPlayer(_video!),
               ),
             ),
-          if (active && _video!.value.isBuffering)
+          if (isCurrent && _starting)
+            const Center(
+              child: CircularProgressIndicator(color: GlassTheme.accent),
+            )
+          else if (active && _video!.value.isBuffering)
             const Center(
               child: CircularProgressIndicator(color: GlassTheme.accent),
             )
@@ -723,7 +832,7 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
               child: Icon(Icons.play_arrow_rounded,
                   size: 78, color: Colors.white70),
             ),
-          if (!active && !_loading)
+          if (!active && !_loading && !_starting)
             const Center(
               child: Icon(Icons.play_circle_outline_rounded,
                   size: 64, color: Colors.white38),
@@ -766,15 +875,38 @@ class _ShortDramaPageState extends State<ShortDramaPage> {
               left: 0,
               right: 0,
               bottom: 0,
-              child: VideoProgressIndicator(
-                _video!,
-                allowScrubbing: true,
-                padding: const EdgeInsets.only(top: 2),
-                colors: const VideoProgressColors(
-                  playedColor: GlassTheme.accent,
-                  bufferedColor: Colors.white30,
-                  backgroundColor: Colors.white12,
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 2),
+                    child: Row(
+                      children: [
+                        Text(
+                          _formatTime(_video!.value.position),
+                          style: const TextStyle(
+                              color: Colors.white70, fontSize: 10),
+                        ),
+                        const Spacer(),
+                        Text(
+                          _formatTime(_video!.value.duration),
+                          style: const TextStyle(
+                              color: Colors.white70, fontSize: 10),
+                        ),
+                      ],
+                    ),
+                  ),
+                  VideoProgressIndicator(
+                    _video!,
+                    allowScrubbing: true,
+                    padding: const EdgeInsets.only(top: 2),
+                    colors: const VideoProgressColors(
+                      playedColor: GlassTheme.accent,
+                      bufferedColor: Colors.white30,
+                      backgroundColor: Colors.white12,
+                    ),
+                  ),
+                ],
               ),
             ),
         ],

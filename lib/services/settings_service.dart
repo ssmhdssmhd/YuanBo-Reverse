@@ -63,7 +63,33 @@ class SettingsService {
   /// 短剧模式（默认关闭），关闭时不保存任何短剧记录
   static bool _shortDrama = false;
 
+  /// 短剧上次观看分类与倍速，下次进入短剧页自动恢复
+  static int _shortDramaType = 0;
+  static double _shortDramaSpeed = 1.0;
+
   static bool get shortDramaEnabled => _shortDrama;
+
+  static Future<int> getShortDramaType() async {
+    if (!_loaded) await _load();
+    return _shortDramaType;
+  }
+
+  static Future<void> setShortDramaType(int value) async {
+    _shortDramaType = value;
+    _loaded = true;
+    await _save();
+  }
+
+  static Future<double> getShortDramaSpeed() async {
+    if (!_loaded) await _load();
+    return _shortDramaSpeed;
+  }
+
+  static Future<void> setShortDramaSpeed(double value) async {
+    _shortDramaSpeed = value;
+    _loaded = true;
+    await _save();
+  }
 
   static Future<bool> getShortDramaEnabled() async {
     if (!_loaded) await _load();
@@ -321,6 +347,12 @@ class SettingsService {
           if (data['shortDrama'] is bool) {
             _shortDrama = data['shortDrama'] as bool;
           }
+          if (data['shortDramaType'] is int) {
+            _shortDramaType = data['shortDramaType'] as int;
+          }
+          if (data['shortDramaSpeed'] is num) {
+            _shortDramaSpeed = (data['shortDramaSpeed'] as num).toDouble();
+          }
         }
       }
     } catch (_) {}
@@ -347,6 +379,8 @@ class SettingsService {
         'harmony': _harmony,
         'harmonyKeys': _harmonyKeys,
         'shortDrama': _shortDrama,
+        'shortDramaType': _shortDramaType,
+        'shortDramaSpeed': _shortDramaSpeed,
       }));
     } catch (_) {}
   }
